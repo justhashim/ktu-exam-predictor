@@ -248,19 +248,28 @@ The backtest and holdout tables in `FORECAST.md` score whichever method produced
 - **Score:** the share of marks a student can answer at 30/40/50/60% of the syllabus, minus the mean of 500 seeded random orders. The gain is the mean difference in points.
 - **Unit:** the course (CN, PCEOT501, GAMAT301, GYMAT301); a course's gain is the mean over its forecast versions.
 - **Parameter:** `k` for `blend` and `rankavg` is chosen leave-one-course-out, so its gain on each course is out-of-sample.
-- **Stability:** 20 seeded perturbations per forecast (notes weights scaled by 0.5 to 1.5, random shared "Name:" prefixes) and the spread of the gain.
+- **Stability:** 20 seeded perturbations per forecast and the spread of the gain. The decision uses notes weights scaled by 0.5 to 1.5 plus random shared "Name:" prefixes. Two more are report-only: one past paper dropped, and 15% of question tags moved to another topic of the module.
 - **Rule:** drop methods at or below random on any course; pick the highest worst case; within 2 points, the most stable, then the simplest.
 
 Gain over random, by course, in points (blend and rankavg out-of-sample at the shipped k):
 
-| Method | CN | GAMAT301 | GYMAT301 | PCEOT501 | Worst course | Stability (sd of gain) |
-|---|---|---|---|---|---|---|
-| **marks (default)** | +25.7 | +24.4 | +41.2 | +18.8 | **+18.8** | **0.42** |
-| v13 (v1.3) | +29.0 | +32.9 | +19.2 | +18.6 | +18.6 | 7.57 |
-| blend | +30.2 | +32.9 | +28.3 | +18.2 | +14.4 | 3.96 |
-| rankavg | +29.0 | +32.9 | +28.4 | +17.7 | +14.4 | 3.85 |
+| Method | CN | GAMAT301 | GYMAT301 | PCEOT501 | Worst course |
+|---|---|---|---|---|---|
+| **marks (default)** | +25.7 | +24.4 | +41.2 | +18.8 | **+18.8** |
+| v13 (v1.3) | +29.0 | +32.9 | +19.2 | +18.6 | +18.6 |
+| blend | +30.2 | +32.9 | +28.3 | +18.2 | +14.4 |
+| rankavg | +29.0 | +32.9 | +28.4 | +17.7 | +14.4 |
 
-`marks` and v1.3 are within 2 points on the worst course (`marks` is 0.2 ahead), so the choice rests on stability: perturbing the notes weights and topic names moves the v1.3 gain by about 7.6 points and the `marks` gain by 0.4. All the data come from four courses, so the numbers are rough. The DAA paper (Nov 2026), which was seen while debugging and kept out of the choice, gave `marks` +29.6 and +10.1 points over random on its two forecast versions; v1.3 gave +26.7 and -21.1. The full tables are in `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
+Stability, sd of the gain in points over 20 seeded perturbations (lower is steadier):
+
+| Method | Notes weights and names (decides) | Drop one past paper | Tag noise (15% of tags) |
+|---|---|---|---|
+| marks (default) | 0.42 | 1.36 | 3.49 |
+| v13 (v1.3) | 7.57 | 1.30 | 2.35 |
+| blend | 3.96 | 1.40 | 3.51 |
+| rankavg | 3.85 | 1.10 | 3.10 |
+
+`marks` and v1.3 are within 2 points on the worst course (`marks` is 0.2 ahead), so the rule falls to stability: perturbing the notes weights and topic names moves the v1.3 gain by about 7.6 points and the `marks` gain by 0.4. That 0.4 is near zero by construction, because `marks` ignores names and uses the notes only to break ties. On the other two perturbations `marks` is no steadier than v1.3, and on tag noise it is the least stable (with blend). The case for `marks` is that its worst case equals v1.3's (+18.8 against +18.6), it is immune to the name and page-range failures that motivated the change, and it is above random on every entry. All the data come from four courses, so the numbers are rough. The DAA paper (Nov 2026), which was seen while debugging and kept out of the choice, gave `marks` +29.6 and +10.1 points over random on its two forecast versions; v1.3 gave +26.7 and -21.1. The full tables are in `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
 
 **Caveats:**
 - **n = 4 courses,** and the method was chosen on them.
