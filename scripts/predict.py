@@ -509,13 +509,16 @@ def notes_pages(meta):
     return n
 
 
-def notes_prior(topics, expected_topics):
+def notes_prior(topics, expected_topics, compress="sqrt"):
     pages = {t: notes_pages(m) for t, m in topics.items()}
     pos = [v for v in pages.values() if v > 0]
     if not pos and not any(m.get("weight_hint") for m in topics.values()):
         return {t: 0.5 for t in topics}
     med = float(statistics.median(pos)) if pos else 1.0
-    raw = {t: min(2.5, (v / med) ** 0.5) for t, v in pages.items() if v > 0}
+    if compress == "log":
+        raw = {t: min(2.5, math.log1p(v / med)) for t, v in pages.items() if v > 0}
+    else:
+        raw = {t: min(2.5, (v / med) ** 0.5) for t, v in pages.items() if v > 0}
     for t, m in topics.items():      # topics known only from a topics list (e.g. scanned notes): use its weight hint
         if t not in raw and m.get("weight_hint"):
             raw[t] = float(m["weight_hint"]); pages[t] = -1
