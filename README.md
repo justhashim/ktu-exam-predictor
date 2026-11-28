@@ -14,7 +14,7 @@ Tell it your KTU subject. It tells you which topics to study first.
 
 ## Index
 
-**🎓 For students:** plain words, no jargon
+**For students:** plain words, no jargon
 - [What it does](#what-it-does)
 - [Does it work?](#does-it-work)
 - [Install](#install)
@@ -22,7 +22,7 @@ Tell it your KTU subject. It tells you which topics to study first.
 - [Use it in web ChatGPT or Gemini](#use-it-in-web-chatgpt-or-gemini)
 - [Is it safe?](#is-it-safe)
 
-**🔧 For developers:** how it's built and measured
+**For developers:** how it's built and measured
 - [Pipeline](#pipeline)
 - [Sources and how each is used](#sources-and-how-each-is-used)
 - [Ranking model](#ranking-model)
@@ -34,7 +34,7 @@ Tell it your KTU subject. It tells you which topics to study first.
 
 ---
 
-# 🎓 For students
+# For students
 
 ## What it does
 
@@ -54,9 +54,9 @@ It takes about a minute, and it's free: plain Python, nothing to install from pi
 - **With the tool:** you study the 4 chapters it ranks highest.
 - **Without it:** you pick 4 chapters at random.
 
-Then we take the **real exam paper** and count how many marks you could have answered each way. The forecast only gets material from **before** the exam: no peeking at the paper it's tested on.
+Then we take the real exam paper and count how many marks you could have answered each way. The forecast only sees material from before the exam. No peeking at the paper it's tested on.
 
-**Numbers for version 1.4.0.** The default ranking was replayed on frozen forecasts of four real Nov 2026 papers (eight versions of the forecast), with questions tagged by hand to the topic list. Each cell is the share of the paper's marks you could answer after studying the top 40% / 60% of the syllabus, against the mean of 500 random topic orders:
+**Numbers for version 1.4.0.** We took forecasts frozen before four real Nov 2026 exams (eight versions in all), re-ranked them with the default method, and scored them on the real papers, with every question tagged by hand. Each cell is the share of the paper's marks you could answer after studying the top 40% or 60% of the syllabus. Random is the average of 500 random topic orders.
 
 | Real exam (Nov 2026) | Top 40% studied | Top 60% studied |
 |---|---|---|
@@ -66,7 +66,7 @@ Then we take the **real exam paper** and count how many marks you could have ans
 | **Maths for Electrical & Physical Science 3** (GYMAT301) | **95%** (random 48%) | **100%** (random 68%) |
 | **Maths for Computer & Information Science 3** (GAMAT301) | **85%** (random 51%) | **90–95%** (random 73%) |
 
-Averaged over 30%, 40%, 50% and 60% of the syllabus, the forecast beat random by 15 to 41 points on every one of the eight versions. **The worst case is +15.5 points** (PCEOT501 from syllabus topics). These are lenient scores (a question counts if a topic you studied holds it); strict scores were not re-measured for 1.4.0.
+Averaged over 30%, 40%, 50% and 60% of the syllabus, the forecast beat random by 15 to 41 points on every one of the eight versions. **The worst case is +15.5 points** (PCEOT501 from syllabus topics). These are lenient scores: a question counts if a topic you studied holds it. Strict scores weren't re-measured for 1.4.0.
 
 > [!WARNING]
 > **That's only four courses, and the ranking method was chosen on them, so treat the numbers as rough.** The tool tells you which **topics** matter, not the exact questions. Cover every module, because each one carries the same marks. No forecast replaces studying.
@@ -87,7 +87,7 @@ pnpm dlx skills add justhashim/ktu-exam-predictor -g -a opencode
 
 **You also need:**
 - **Python 3.8 or newer.**
-- **A PDF reader for the scripts.** This one is strongly recommended; without it, papers download but can't be read:
+- **A PDF reader for the scripts.** Strongly recommended. Without it, papers download but can't be read:
 
   ```bash
   sudo apt install poppler-utils     # Debian/Ubuntu
@@ -112,7 +112,7 @@ You get a file called `FORECAST.md` with:
 - **a sample paper** put together from likely questions (a guess, clearly labelled)
 - **warnings,** for example when there are too few papers to trust the ranking
 
-**No notes or papers online for your subject?** That's common for new branches. The agent asks you to drop your own into a folder; phone photos of question papers are fine. If you don't have any, it carries on with what it can find.
+**No notes or papers online for your subject?** That's common for new branches. The agent asks you to drop your own into a folder. Phone photos of question papers are fine. If you don't have any, it carries on with what it can find.
 
 Your files go in `~/Documents/Study Materials/<SUBJECT>/` if that folder exists, otherwise in `~/KTU Exams/`.
 
@@ -137,13 +137,13 @@ before moving on. If the warnings say the ranking is weak, cover every
 module evenly instead of trusting the order.
 ```
 
-The forecast file itself is yours; it stays on your computer until you choose to upload it.
+The forecast file is yours. It stays on your computer until you upload it.
 
 ### 2. Have the chatbot do the whole job (no install, no terminal)
 
 Both chatbots read uploaded PDFs, so you can ask one to build the forecast by hand:
 
-1. **Gather the PDFs:** the syllabus, the model paper and about 10 past papers of the course (plus its older version, if it has one) — from syllabus.ktunotes.live, model.ktunotes.live and pyq.ktunotes.live. Photos of papers work as well as PDFs.
+1. **Gather the PDFs:** the syllabus, the model paper and about 10 past papers of the course (plus its older version, if it has one). They're on syllabus.ktunotes.live, model.ktunotes.live and pyq.ktunotes.live. Photos of papers work as well as PDFs.
 2. **Upload them** into a fresh conversation. If you hit the upload limit, split them across two chats.
 3. **Paste this prompt** with them:
 
@@ -166,7 +166,7 @@ syllabus, notes and past papers — never invent a question.
 ```
 
 > [!WARNING]
-> **This is not the tested tool.** The numbers in [Does it work?](#does-it-work) were measured with the scripts; a chatbot doing the same job by hand has no such score. Treat its ranking as a rough guide and cover every module — and if you can run the real thing even once, prefer it, especially for maths and scanned papers, which need transcribing rather than guessing.
+> **This is not the tested tool.** The numbers in [Does it work?](#does-it-work) come from the scripts. A chatbot doing the job by hand has no score at all. Treat its ranking as a rough guide and cover every module. If you can run the real thing even once, do that, especially for maths and scanned papers, which need transcribing, not guessing.
 
 Uploading sends copies of those files to OpenAI or Google. They are past papers and public syllabus documents, so nothing private is shared.
 
@@ -179,9 +179,9 @@ Yes, it was built with that in mind. Papers and notes are written by other peopl
 
 ---
 
-# 🔧 For developers
+# For developers
 
-The skill is a `SKILL.md` (the agent's playbook) plus five standard-library Python scripts in `scripts/`. The agent runs one command, reads the result, fixes what the status report flags, then teaches.
+The skill is a `SKILL.md` (the agent's playbook) plus standard-library Python scripts in `scripts/`. The agent runs one command, reads the result, fixes what the status report flags, then teaches.
 
 ## Pipeline
 
@@ -219,18 +219,18 @@ A misfit prints a warning, and `--skip-old CODE` drops it for good. On 7 calibra
 
 ## Ranking model
 
-Four ranking methods are built in; `"rank_method"` in `subject.json` picks one, and the default is **`marks`**, chosen by measurement (see Evaluation).
+There are four ranking methods. `"rank_method"` in `subject.json` picks one. The default is **`marks`**, chosen by measurement (see Evaluation).
 
-- **`marks` (default):** a topic's score is the marks it carried in past papers (a question's marks split equally among its tagged topics; the model paper counts twice). Topics never asked follow, ordered by the notes prior.
+- **`marks` (default):** a topic's score is the marks it carried in past papers (a question's marks are split equally among its tagged topics, and the model paper counts twice). Topics never asked follow, ordered by the notes prior.
 - **`blend`:** `P(t) = w · history(t) + (1 − w) · prior(t)` with `w = P / (P + k)`, P the number of papers used and `rank_k` (default 2) the one global setting.
 - **`rankavg`:** the same `w`, applied to each topic's percentile rank by history and by notes.
-- **`v13`:** the v1.3 method (fixed 0.25 / 0.75 blend, square-root prior, "Name:" prefix families), kept for comparison; the only method that reads `alpha_history`.
+- **`v13`:** the v1.3 method (fixed 0.25 / 0.75 blend, square-root prior, "Name:" prefix families), kept for comparison. It's the only method that reads `alpha_history`.
 
 The backtest and holdout tables in `FORECAST.md` score whichever method produced the study order. Families come only from a `family` field or a split topic's parent, not from topic names.
 
-- **history (blend, rankavg):** an L2-regularised logistic regression, trained on rolling windows of past papers. Its features are frequency, recency (decay 0.7 per paper), presence in the last paper, presence in the last paper of the same type (regular or supplementary), intensity and gap. It needs at least 3 papers; below that, w falls to 0 and the order is the notes order.
+- **history (blend, rankavg):** an L2-regularised logistic regression, trained on rolling windows of past papers. Its features are frequency, recency (decay 0.7 per paper), presence in the last paper, presence in the last paper of the same type (regular or supplementary), intensity and gap. It needs at least 3 papers. Below that, w falls to 0 and the order is the notes order.
 - **prior:** `log1p(pages / median pages)`, capped at 2.5, which widens the spread below the median (v13: `min(2.5, sqrt(pages / median))`), scaled to the expected number of distinct topics per paper. Topics with no notes pages use a weight hint (ktunotes recurrence, or 1.0 for syllabus items). Model-paper topics get `1 − (1 − p)(1 − 0.3)`.
-- **Study order:** round-robin across modules by P, because each 2024-scheme module carries equal marks.
+- **Study order:** round-robin across modules by score, because each 2024-scheme module carries equal marks.
 - **Likely questions:** questions are clustered into families (TF-IDF cosine, average linkage at 0.55, at most one question per paper in a family). Each family's chance is scaled so that the expected repeats match the observed reuse rate of recent same-type papers.
 
 ## Evaluation
@@ -240,18 +240,18 @@ The backtest and holdout tables in `FORECAST.md` score whichever method produced
 - **Attainable marks:** Part A, plus the better option of each Part B pair. A question counts only if every topic it is tagged with was studied.
 - **Random baseline:** the mean over 300–500 shuffled orders.
 - **Tagging:** the real paper's questions are tagged by hand, so mistakes in the automatic tags can't flatter the score. Two tag sets:
-  - **lenient:** the topic whose notes pages or past questions hold the content, even if its name doesn't (CN: PPP under Framing, PCM under Modulation; GYMAT301: Maclaurin series under Laurent series)
-  - **strict:** only a topic named for the content; otherwise a `NEW_*` tag that no forecast can cover. `score.py --tags strict` uses this set.
+  - **lenient:** the topic whose notes pages or past questions hold the content, even if its name doesn't (PPP under Framing and PCM under Modulation in CN, Maclaurin series under Laurent series in GYMAT301)
+  - **strict:** only a topic named for the content. Otherwise the question gets a `NEW_*` tag that no forecast can cover. `score.py --tags strict` uses this set.
 - **Freezing:** the forecast uses pre-exam material only. `score.py` scores a real paper against a frozen snapshot of the forecast.
 
 **Choosing the default (v1.4.0).** `scripts/evaluate.py` replays frozen forecasts with each method on the real papers, never touching the study folders:
 - **Score:** the share of marks a student can answer at 30/40/50/60% of the syllabus, minus the mean of 500 seeded random orders. The gain is the mean difference in points.
-- **Unit:** the course (CN, PCEOT501, GAMAT301, GYMAT301); a course's gain is the mean over its forecast versions.
+- **Unit:** the course (CN, PCEOT501, GAMAT301, GYMAT301). A course's gain is the mean over its forecast versions.
 - **Parameter:** `k` for `blend` and `rankavg` is chosen leave-one-course-out, so its gain on each course is out-of-sample.
 - **Stability:** 20 seeded perturbations per forecast and the spread of the gain. The decision uses notes weights scaled by 0.5 to 1.5 plus random shared "Name:" prefixes. Two more are report-only: one past paper dropped, and 15% of question tags moved to another topic of the module.
-- **Rule:** drop methods at or below random on any course; pick the highest worst case; within 2 points, the most stable, then the simplest.
+- **Rule:** drop methods at or below random on any course, then pick the highest worst case. Within 2 points, pick the most stable, then the simplest.
 
-Gain over random, by course, in points. The per-course columns are in-sample at the shipped k (blend and rankavg use k = 2 and 3, set on all four courses); only the "Worst course (LOCO)" column is out-of-sample for them, with k chosen on the other three courses. marks and v1.3 have no parameter.
+Gain over random, by course, in points. The per-course columns are in-sample at the shipped k (blend and rankavg use k = 2 and 3, set on all four courses). Only the "Worst course (LOCO)" column is out-of-sample for them, with k chosen on the other three courses. marks and v1.3 have no parameter.
 
 | Method | CN | GAMAT301 | GYMAT301 | PCEOT501 | Worst course (LOCO) |
 |---|---|---|---|---|---|
@@ -269,7 +269,11 @@ Stability, sd of the gain in points over 20 seeded perturbations (lower is stead
 | blend | 3.96 | 1.40 | 3.51 |
 | rankavg | 3.85 | 1.10 | 3.10 |
 
-`marks` and v1.3 are within 2 points on the worst course (`marks` is 0.2 ahead), so the rule falls to stability: perturbing the notes weights and topic names moves the v1.3 gain by about 7.6 points and the `marks` gain by 0.4. That 0.4 is near zero by construction, because `marks` ignores names and uses the notes only to break ties. On the other two perturbations `marks` is no steadier than v1.3, and on tag noise it is the least stable (with blend). The case for `marks` is that its worst case equals v1.3's (+18.8 against +18.6), it is immune to the name and page-range failures that motivated the change, and it is above random on every entry. All the data come from four courses, so the numbers are rough. The DAA paper (Nov 2026), which was seen while debugging and kept out of the choice, gave `marks` +29.6 and +10.1 points over random on its two forecast versions; v1.3 gave +26.7 and -21.1. The full tables are in `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
+`marks` and v1.3 tie on the worst course (`marks` is 0.2 ahead, inside the 2-point band), so stability decides. Perturbing notes weights and topic names moves the v1.3 gain by about 7.6 points and the `marks` gain by 0.4. That 0.4 is near zero by construction, because `marks` ignores names and uses notes only to break ties. On the other two perturbations `marks` is no steadier than v1.3, and on tag noise it's the least stable, together with blend.
+
+So the case for `marks` is narrow. Its worst case equals v1.3's (+18.8 against +18.6), it can't be thrown off by the name and page-range changes that broke DAA, and it beat random on every entry. Four courses isn't much data, so the numbers are rough.
+
+The DAA paper (Nov 2026) was seen while debugging and kept out of the choice. On its two forecast versions `marks` gained +29.6 and +10.1 points over random, and v1.3 gained +26.7 and -21.1. The full tables are in `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
 
 **Caveats:**
 - **n = 4 courses,** and the method was chosen on them.
@@ -277,7 +281,7 @@ Stability, sd of the gain in points over 20 seeded perturbations (lower is stead
 - **Topic size:** in every blind snapshot the effort ("share of the syllabus") is effectively the topic count, because there are no page ranges, and `marks` ignores topic size. The bake-off therefore cannot show whether `marks` over-picks big topics once page sizes vary.
 - **Strict scores** were measured for v1.3 (CN 65% / 83%, GYMAT301 67% / 88%) but not re-measured for 1.4.0.
 - **PCEOT501:** no notes, so the topics are syllabus items, with 7 RAT206 papers as history. The syllabus parser was written after this paper was seen, so it isn't a blind result.
-- **GYMAT301 and GAMAT301:** blind. Every forecast was frozen before the paper was opened. The "automatic" versions drop papers whose text garbled; the "fixed" versions have their own papers transcribed from page images.
+- **GYMAT301 and GAMAT301:** blind. Every forecast was frozen before the paper was opened. The "automatic" versions drop papers whose text garbled. The "fixed" versions have their own papers transcribed from page images.
 - **The full record** is in `references/lessons.md`.
 
 ## Command line
@@ -332,20 +336,20 @@ Question ids follow the paper. 2024 scheme: `A1`–`A8`, then `B9`–`B16` (two 
 
 Downloaded text is untrusted, and an LLM agent reads what the skill writes from it. All of it goes through `scripts/safety.py`:
 - **`check_url`:** https only. The hosts must be on an allowlist (ktunotes.live, Google Drive and googleusercontent, the MBCET library). User-info URLs and look-alike hosts are rejected. Every redirect is checked too, and downloads are capped at 60 MB. `fetch.get` is the only network call site.
-- **`clean_text`:** removes zero-width, bidi-override, Unicode tag and control characters. It uses NFC normalisation, so `n²` survives; NFKC is used only for detection.
+- **`clean_text`:** removes zero-width, bidi-override, Unicode tag and control characters. It uses NFC normalisation, so `n²` survives. NFKC is used only for detection.
 - **`looks_like_injection` and `scrub`:** pattern detection for text that addresses an AI agent: overrides of earlier directions, role-play, chat tokens, pipe-to-shell, secret paths. Matching text is withheld before it reaches `papers.json`, `topics.json` or `OUTLINE.txt`. On 1,183 real questions and 31,336 lines of notes it flagged nothing.
 - **`md_safe`:** every outside string written to `FORECAST.md` has its images and links flattened, HTML escaped, schemes broken and pipes neutralised.
 - **`safe_join`:** outside file names can't escape their folder. Symlinks among the student's files are skipped.
 
 ## Tests, CI and contributing
 
-- **141 offline tests in `tests/`.** They cover the safety unit tests, downloads, retries and the materials report, end-to-end injection through every input route, core regressions, and a policy suite for pull requests. The policy suite enforces standard library only, one network call site, `subprocess` only for known tools, no `eval` or `shell=`, URL literals on the allowlist, and no hidden characters, HTML comments, shell commands or unknown links in the docs the agent reads.
+- **198 offline tests in `tests/`.** They cover the safety unit tests, downloads, retries and the materials report, the ranking methods and the evaluation harness, end-to-end injection through every input route, core regressions, and a policy suite for pull requests. The policy suite enforces standard library only, one network call site, `subprocess` only for known tools, no `eval` or `shell=`, URL literals on the allowlist, and no hidden characters, HTML comments, shell commands or unknown links in the docs the agent reads.
 - **CI** runs on Python 3.8, 3.12 and 3.14 with a read-only token.
 - **`main` is protected by a ruleset:** required checks, linear history, no force pushes, no bypass.
-- **Releases** follow semantic versioning (major: something old breaks; minor: new features; patch: fixes only). Each one is listed in [CHANGELOG.md](CHANGELOG.md), and `metadata.version` in `SKILL.md` matches the newest entry.
+- **Releases** follow semantic versioning (major when something old breaks, minor for new features, patch for fixes only). Each one is listed in [CHANGELOG.md](CHANGELOG.md), and `metadata.version` in `SKILL.md` matches the newest entry.
 
 ```bash
-python3 -m unittest discover -s tests -v    # about a second, offline
+python3 -m unittest discover -s tests -v    # a few seconds, offline
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). The most valuable contribution is a real exam result: freeze the forecast before the exam, then score it with `score.py` afterwards.
