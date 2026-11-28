@@ -112,8 +112,14 @@ class TestFamilies(unittest.TestCase):
              **{f"G{i}": {"name": f"Module 3: item {i}", "module": 3} for i in range(4)},
              **{f"B{i}": {"name": f"Big: part {i}", "module": 4} for i in range(7)})
 
+    def test_detection_explicit_only(self):
+        f = predict.topic_families(self.T)                       # default: no prefix families
+        self.assertNotEqual(f["RT"], f["MA"]); self.assertNotEqual(f["MA"], f["SU"])
+        self.assertEqual(f["S1"], f["S1a"]); self.assertEqual(f["X"], f["Y"])
+        self.assertNotEqual(f["X"], f["Z"])
+
     def test_detection(self):
-        f = predict.topic_families(self.T)
+        f = predict.topic_families(self.T, prefixes=True)
         self.assertEqual(f["RT"], f["MA"]); self.assertEqual(f["MA"], f["SU"]); self.assertNotEqual(f["AS"], f["RT"])
         self.assertEqual(f["S1"], f["S1a"]); self.assertEqual(f["X"], f["Y"])
         self.assertNotEqual(f["X"], f["Z"], "a family spanning modules is split by module")
@@ -127,7 +133,7 @@ class TestFamilies(unittest.TestCase):
     def test_family_ranks_as_one_and_members_stay_together(self):
         adj = {k: {"p": p} for k, p in {"RT": .5, "MA": .4, "SU": .3, "AS": .7, "AV": .6}.items()}
         T = {k: self.T[k] for k in adj}
-        self.assertEqual(predict.order_balanced(adj, T, [1], predict.topic_families(T)), ["RT", "MA", "SU", "AS", "AV"])
+        self.assertEqual(predict.order_balanced(adj, T, [1], predict.topic_families(T, prefixes=True)), ["RT", "MA", "SU", "AS", "AV"])
         self.assertEqual(predict.order_balanced(adj, T, [1]), ["AS", "AV", "RT", "MA", "SU"], "switch off: as today")
 
     def test_split_pieces_rank_by_their_best_piece(self):
@@ -138,7 +144,7 @@ class TestFamilies(unittest.TestCase):
              "R1": {"name": "Recurrences: tree", "module": 1}, "R2": {"name": "Recurrences: master", "module": 1},
              "R3": {"name": "Recurrences: iteration", "module": 1}}
         adj = {k: {"p": p} for k, p in {"P": .4, "Pa": .4, "Pb": .4, "S": .6, "R1": .4, "R2": .4, "R3": .4}.items()}
-        order = predict.order_balanced(adj, T, [1], predict.topic_families(T))
+        order = predict.order_balanced(adj, T, [1], predict.topic_families(T, prefixes=True))
         self.assertEqual(order[:3], ["R1", "R2", "R3"], "a prefix family combines: 1 - 0.6^3 = 0.78 > 0.6")
         self.assertEqual(order[3], "S", "the split pieces score 0.4 (their best), below CSMA's 0.6")
         self.assertEqual(set(order[4:]), {"P", "Pa", "Pb"})
@@ -147,7 +153,7 @@ class TestFamilies(unittest.TestCase):
         T = {k: {"name": f"Recurrences: {k}", "module": 1} for k in "ABC"}
         T["D"] = {"name": "Other", "module": 2}
         adj = {k: {"p": p} for k, p in zip("ABCD", (.2, .9, .5, .4))}
-        order = predict.order_balanced(adj, T, [1, 2], predict.topic_families(T))
+        order = predict.order_balanced(adj, T, [1, 2], predict.topic_families(T, prefixes=True))
         self.assertEqual(sorted(order), list("ABCD"))
         self.assertEqual(order[:2], ["B", "D"], "round 1: each module's first topic")
 
