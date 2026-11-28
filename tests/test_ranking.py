@@ -272,6 +272,28 @@ class TestOneRankingPath(unittest.TestCase):
         cfg, papers, topics, qs = predict.load(D)
         self.assertTrue(predict.model_flags(topics, papers, qs, 3)["A1"]["model"])
 
+    def test_ktu_style_model_flag_does_not_leak_into_holdout(self):
+        """ktu.py writes "model": true into topics.json from the model paper's own topics, so it is not hand-set:
+        while a model paper is held out (or future) those flags must be ignored."""
+        D = make_subject("model_leak", "blend", model_last=True)
+        cfg0, papers0, topics0, qs0 = predict.load(D)
+        last = len(papers0) - 1
+        tagged = sorted({t for q in qs0 if q["paper"] == last for t in q["topics"]})
+        tj = os.path.join(D, "topics.json"); T = json.load(open(tj))
+        for t in tagged:
+            T["topics"][t]["model"] = True                 # as ktu.py writes it
+        json.dump(T, open(tj, "w"))
+        cfg, papers, topics, qs = predict.load(D)
+        held = predict.model_flags(topics, papers, qs, last)
+        for t in tagged:
+            self.assertFalse(held[t].get("model"), t)
+        prior = lambda tp: predict.notes_prior(tp, predict.expected_topics(cfg, papers, qs, last), "log")
+        none = {t: dict(m, model=False) for t, m in topics.items()}
+        self.assertEqual(prior(held), prior(none))          # p equals the unboosted value
+        after = predict.model_flags(topics, papers, qs, last + 1)   # model paper < upto: flags apply
+        for t in tagged:
+            self.assertTrue(after[t]["model"], t)
+
     def test_few_papers_every_method_gives_full_order(self):
         for n in (1, 2):
             for m in predict.METHODS:
