@@ -959,7 +959,10 @@ def main():
         ps = sorted((adj[t]["p"] for t in topics if topics[t]["module"] == m), reverse=True)
         if 0 < len(ps) < 6:
             warnings.append(f"Module {m} has only {len(ps)} topics: its ranking adds little; study the whole module.")
-        elif len(ps) >= 6 and ps[len(ps) // 5] - ps[-(len(ps) // 5) - 1] < 0.08:
+        elif len(ps) >= 6 and method in SCORE_METHODS and ps[0] <= 1.1 * statistics.median(ps):
+            warnings.append(f"Module {m}: topic scores are nearly equal (the top one is within 10% of the median), "
+                            "so the order within it is weak.")
+        elif len(ps) >= 6 and method not in SCORE_METHODS and ps[len(ps) // 5] - ps[-(len(ps) // 5) - 1] < 0.08:
             warnings.append(f"Module {m}: topic probabilities are nearly equal, so the order within it is weak.")
     if not any(m["module"] for m in topics.values()):
         warnings.append("No topics.")
@@ -988,15 +991,17 @@ def main():
     split_used = any(t.get("parent") for t in topics.values())
     for h in holdouts:
         h["optimistic"] = split_used and not any(p["label"] == h["paper"] and p["id"] in built_without for p in papers)
+    past_marks = topic_marks(papers, qs, topics, P)
     out = {"generated": datetime.date.today().isoformat(), "subject": {k: cfg[k] for k in ("code", "name") if k in cfg},
            "target": target, "papers": [{"id": p["id"], "label": p["label"], "type": p["type"], "course": p["course"]} for p in papers],
-           "n_questions": len(qs), "n_families": n_fam, "rank_method": method, "rank_k": opts["k"] if method in ("blend", "rankavg") else None,
+           "n_questions": len(qs), "n_families": n_fam, "rank_method": method, "score_kind": score_kind(method), "rank_k": opts["k"] if method in ("blend", "rankavg") else None,
            "history_weight": float(history_weight(P, opts["k"])) if has_hist and method in ("blend", "rankavg") else 0.0,
            "alpha_history": opts["alpha"] if method == "v13" and has_hist else 0.0,
            "behaviour": behaviour, "backtest": bt_curve, "holdout": holdouts,
            "topics": [{"rank": i + 1, "key": t, "name": topics[t]["name"], "module": topics[t]["module"],
                        "notes": topics[t].get("notes", []), "notes_parent": topics[t].get("notes_parent", []),
                        "parent": topics[t].get("parent"), "asked": int(sum(r[keys.index(t)] for r in X)) if P else 0, **adj[t],
+                       "marks": round(past_marks[t], 1),
                        **({"family": families[t]} if fam_size[families[t]] > 1 else {}),
                        **({"covers": topics[t]["covers"]} if topics[t].get("covers") else {})}
                       for i, t in enumerate(order)],
@@ -1006,6 +1011,13 @@ def main():
     json.dump(out, open(os.path.join(D, "results.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     write_markdown(out, cfg, os.path.join(D, "FORECAST.md"))
     report(out)
+
+
+SCORE_METHODS = ("marks", "rankavg")        # their p is a 0-1 score, not a probability
+
+
+def score_kind(method):
+    return "score" if method in SCORE_METHODS else "probability"
 
 
 def ranking_sentence(o):
@@ -1019,8 +1031,12 @@ def ranking_sentence(o):
     if m == "rankavg":
         return (f"Ranking: rank average. Topics ranked by the average of their history rank and notes rank, "
                 f"weighted w = {w:.2f} (w = P/(P + k), k = {o['rank_k']:g}).")
+    if not o["papers"]:
+        return ("Ranking: past-paper marks, but no past paper could be used, so the topics are ordered by notes size "
+                "only. The scores are not probabilities.")
     return ("Ranking: past-paper marks. Topics ranked by the marks they carried in past papers (model paper counted "
-            "twice); topics never asked follow, by notes size.")
+            "twice); topics never asked follow, by notes size. The score is that mark total scaled to 0-1, not a "
+            "probability.")
 
 
 AUTO = " *(auto-read, may be garbled: check the paper)*"     # wording only from a paper that failed the marks check
@@ -1064,11 +1080,13 @@ def write_markdown(o, cfg, path):
         L.append("")
     L += ["## Study order (module-balanced)", "",
           "Topics in one family (parts of one subject) are ranked together; study every section a topic covers.", "",
-          "| # | Topic | Family | Covers | Module | P(asked) | history | notes | Notes pages | Times asked |",
+          f"| # | Topic | Family | Covers | Module | {'Score (0-1)' if o.get('score_kind') == 'score' else 'P(asked)'} | "
+          f"{'Marks' if o.get('rank_method') == 'marks' else 'history'} | notes | Notes pages | Times asked |",
           "|---|---|---|---|---|---|---|---|---|---|"]
     for t in o["topics"]:
+        third = f"{t['marks']:g}" if o.get("rank_method") == "marks" else f"{t['p_history']:.2f}"
         L.append(f"| {t['rank']} | {M(t['name'])} | {M(t.get('family', ''))} | {M(', '.join(t.get('covers', [])), 120)} | "
-                 f"M{t['module']} | {t['p']:.2f} | {t['p_history']:.2f} | {t['p_notes']:.2f} | "
+                 f"M{t['module']} | {t['p']:.2f} | {third} | {t['p_notes']:.2f} | "
                  f"{M(', '.join(t['notes']) or (('within ' + ', '.join(t['notes_parent'])) if t.get('notes_parent') else 'not in notes'))} | {t['asked']} |")
     L += depth_lines(o.get("part_b_depth", {}), heading=True)
     if o["questions"]:
@@ -1118,9 +1136,11 @@ def report(o):
         print("WARNING:", w)
     for line in depth_lines(o.get("part_b_depth", {})):
         print(line[2:])
-    print(f"\nFORECAST {o['target']['label']}  ({o.get('rank_method', 'v13')} ranking)")
+    print(f"\nFORECAST {o['target']['label']}  ({o.get('rank_method', 'v13')} ranking, {o.get('score_kind', 'probability')})")
+    marks = o.get("rank_method") == "marks"
     for t in o["topics"][:20]:
-        print(f"  {t['rank']:2d}. M{t['module']} {t['p']:.2f} (hist {t['p_history']:.2f} notes {t['p_notes']:.2f})  {t['name']}")
+        mid = f"marks {t.get('marks', 0):g}" if marks else f"hist {t['p_history']:.2f}"
+        print(f"  {t['rank']:2d}. M{t['module']} {'score' if o.get('score_kind') == 'score' else 'P'} {t['p']:.2f} ({mid} notes {t['p_notes']:.2f})  {t['name']}")
     for x in o["questions"][:12]:
         print(f"    {x['p']:.2f} {'*' if x['current_course'] else ' '} M{x['module']} {x['latest'][:90]}")
 

@@ -203,6 +203,61 @@ def history_matrices(cfg, papers, topics, qs):
     return keys, X, C
 
 
+class TestForecastLabels(unittest.TestCase):
+    """What FORECAST.md and results.json call the number in the study-order table."""
+    def forecast(self, name, method, **kw):
+        D = make_subject(name, method, **kw)
+        R = run_predict(D)
+        return R, open(os.path.join(D, "FORECAST.md"), encoding="utf-8").read()
+
+    def header(self, md):
+        return next(l for l in md.splitlines() if l.startswith("| # | Topic"))
+
+    def test_header_per_method(self):
+        for m, kind in (("v13", "probability"), ("blend", "probability"), ("rankavg", "score"), ("marks", "score")):
+            R, md = self.forecast(f"lab_{m}", m)
+            self.assertEqual(R["score_kind"], kind, m)
+            h = self.header(md)
+            self.assertIn("P(asked)" if kind == "probability" else "Score (0-1)", h, m)
+            self.assertNotIn("Score (0-1)" if kind == "probability" else "P(asked)", h, m)
+            self.assertEqual("| Marks |" in h, m == "marks", m)
+            self.assertEqual("| history |" in h, m != "marks", m)
+
+    def test_marks_column_holds_past_paper_marks(self):
+        R, md = self.forecast("lab_marks_col", "marks")
+        cfg, papers, topics, qs = predict.load(os.path.join(U.TMP, "lab_marks_col", "predictor"))
+        want = predict.topic_marks(papers, qs, topics, len(papers))
+        for t in R["topics"]:
+            self.assertAlmostEqual(t["marks"], want[t["key"]], places=1)
+
+    def test_flat_warning_for_score_methods(self):
+        D = make_subject("flat_marks", "marks", n_papers=4)
+        topics = {f"{m}{i}": {"name": f"T {m}{i}", "module": m, "notes": [f"M{m}:{i * 2 + 1}-{i * 2 + 2}"], "syllabus": "in"}
+                  for m in (1, 2) for i in range(8)}
+        papers = []
+        for n in range(4):
+            qs = [{"q": f"A{i + 1}", "marks": 3, "topics": [f"1{i}"], "text": f"flat {i} {n}"} for i in range(8)]
+            c = 9
+            for i in range(8):                            # module 2: one standout topic, the rest equal (still informative)
+                for r in range(10 if i == 0 else 1):
+                    qs.append({"q": f"B{c}", "marks": 9, "topics": [f"2{i}"], "text": f"sep {i} {r} {n}"}); c += 1
+            papers.append({"id": f"P{n}", "label": f"Nov {2016 + n}", "type": "regular", "course": "PCXXT501", "questions": qs})
+        json.dump({"topics": topics}, open(os.path.join(D, "topics.json"), "w"))
+        json.dump({"papers": papers}, open(os.path.join(D, "papers.json"), "w"))
+        R = run_predict(D)
+        flat = [w for w in R["warnings"] if "nearly equal" in w]
+        self.assertTrue(any("Module 1" in w for w in flat), R["warnings"])
+        self.assertFalse(any("Module 2" in w for w in flat), R["warnings"])
+
+    def test_zero_papers_marks_says_notes_size(self):
+        R, md = self.forecast("lab_zero", "marks", n_papers=0)
+        self.assertEqual(R["papers"], [])
+        self.assertIn("notes size", md)
+        self.assertNotIn("by the marks they carried", md)
+        R2, md2 = self.forecast("lab_one", "marks", n_papers=1)
+        self.assertIn("by the marks they carried", md2)
+
+
 class TestOneRankingPath(unittest.TestCase):
     def test_v13_reproduces_v130(self):
         gold = json.load(open(os.path.join(os.path.dirname(__file__), "golden_v13.json"), encoding="utf-8"))
