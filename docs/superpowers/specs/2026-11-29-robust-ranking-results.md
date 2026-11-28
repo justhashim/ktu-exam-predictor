@@ -7,9 +7,11 @@ Harness: `scripts/evaluate.py` on the owner's manifest (8 blind entries over 4 c
 
 **Default: `marks` (past-paper marks).** Rule applied as written in the spec: the course is the unit; blend and rankavg are scored out-of-sample (leave-one-course-out k); every method beats random on every course, so none is dropped (rule 1). Worst course: marks +18.8, v13 +18.6, blend +14.4, rankavg +14.4 (the last two out-of-sample). marks and v13 are within 2 points, so the lower stability standard deviation decides: marks 0.42 points against v13 7.57 (rule 3). marks also beats v13's worst case (rule 4 does not apply), though only by 0.2 points: the choice rests on stability, not on a better worst case.
 
+**How much that stability figure proves.** marks ignores topic names and uses the notes prior only to break ties, so it is insensitive to the spec's perturbation (notes weights and names) by construction; its 0.42 is near zero because of how the method is built, not because it was tested hard. The decision rule is unchanged. Two report-only perturbations were added afterwards (see Stability below); on tag noise marks is among the least stable methods. The case for marks that stands without the stability figure: its worst case equals v1.3's (+18.8 against +18.6), it is immune to the name and page-range failures that motivated the change, and it is above random on every entry.
+
 Not blind, never used in the choice: marks is above random on both DAA entries (+29.6, +10.1); v13 is below random on DAA fixed (-21.1) and above it on DAA auto (+26.7).
 
-Caveat on the data: every frozen snapshot carries its notes prior as `weight_hint` (their `notes` page lists are empty apart from one GAMAT301 topic), so the compressed page-count prior could not be exercised by real notes pages in this bake-off; the perturbation scales `weight_hint` instead. DAA snapshots had no `subject.json`; the harness used the parent folder's.
+Caveat on the data: every blind snapshot carries its notes prior as `weight_hint` (their `notes` page lists are empty apart from one GAMAT301 topic; the not-blind DAA fixed snapshot has notes on 32 topics), so the page-count prior could not be exercised by real notes pages in this bake-off; the perturbation scales `weight_hint` instead. DAA snapshots had no `subject.json`; the harness used the parent folder's.
 
 ## Gain per course (points), blend/rankavg at the shipped k
 
@@ -59,7 +61,11 @@ k grid {1, 2, 3, 5, 8}; for each held-out course, the k with the best worst case
 
 Shipped k over all eight entries (best worst case): blend 2, rankavg 3. `DEFAULT_K` is set to blend's value for anyone selecting blend.
 
-## Stability (20 perturbations: notes weights x [0.5, 1.5], random shared name prefixes)
+## Stability (20 seeded perturbations per entry and method)
+
+Three perturbations, gain sd in points. Only the first decides; the other two are report-only.
+
+**1. Notes weights x [0.5, 1.5] and random shared name prefixes (the spec's perturbation; decides).** marks ignores names and uses notes only for ties, so it is insensitive to this by construction.
 
 | method | sd of gain (points) | mean rank-position change |
 |---|---|---|
@@ -67,6 +73,26 @@ Shipped k over all eight entries (best worst case): blend 2, rankavg 3. `DEFAULT
 | blend@2 | 3.96 | 3.79 |
 | rankavg@3 | 3.85 | 3.41 |
 | marks | 0.42 | 0.88 |
+
+**2. Drop one past paper** (each trial removes one random non-model past paper before ranking; report only):
+
+| method | sd of gain (points) |
+|---|---|
+| v13 | 1.30 |
+| blend@2 | 1.40 |
+| rankavg@3 | 1.10 |
+| marks | 1.36 |
+
+**3. Tag noise** (each trial moves 15% of question tags to another topic of the same module; report only):
+
+| method | sd of gain (points) |
+|---|---|
+| v13 | 2.35 |
+| blend@2 | 3.51 |
+| rankavg@3 | 3.10 |
+| marks | 3.49 |
+
+On tag noise marks is the least stable together with blend (3.49 against 3.51); v13 is the steadiest (2.35). marks is the method most driven by the tags, so it should be. The choice of marks is unchanged by these two tables: the bake-off was re-run with them and returned the same choice and the same gains.
 
 ## Not blind (DAA Nov 2026, reported only)
 
