@@ -229,7 +229,7 @@ Four ranking methods are built in; `"rank_method"` in `subject.json` picks one, 
 The backtest and holdout tables in `FORECAST.md` score whichever method produced the study order. Families come only from a `family` field or a split topic's parent, not from topic names.
 
 - **history (blend, rankavg):** an L2-regularised logistic regression, trained on rolling windows of past papers. Its features are frequency, recency (decay 0.7 per paper), presence in the last paper, presence in the last paper of the same type (regular or supplementary), intensity and gap. It needs at least 3 papers; below that, w falls to 0 and the order is the notes order.
-- **prior:** `min(2.5, log(1 + pages / median pages))` (v13: `sqrt`), scaled to the expected number of distinct topics per paper. Topics with no notes pages use a weight hint (ktunotes recurrence, or 1.0 for syllabus items). Model-paper topics get `1 − (1 − p)(1 − 0.3)`.
+- **prior:** `log1p(pages / median pages)`, capped at 2.5, which widens the spread below the median (v13: `min(2.5, sqrt(pages / median))`), scaled to the expected number of distinct topics per paper. Topics with no notes pages use a weight hint (ktunotes recurrence, or 1.0 for syllabus items). Model-paper topics get `1 − (1 − p)(1 − 0.3)`.
 - **Study order:** round-robin across modules by P, because each 2024-scheme module carries equal marks.
 - **Likely questions:** questions are clustered into families (TF-IDF cosine, average linkage at 0.55, at most one question per paper in a family). Each family's chance is scaled so that the expected repeats match the observed reuse rate of recent same-type papers.
 
@@ -251,9 +251,9 @@ The backtest and holdout tables in `FORECAST.md` score whichever method produced
 - **Stability:** 20 seeded perturbations per forecast and the spread of the gain. The decision uses notes weights scaled by 0.5 to 1.5 plus random shared "Name:" prefixes. Two more are report-only: one past paper dropped, and 15% of question tags moved to another topic of the module.
 - **Rule:** drop methods at or below random on any course; pick the highest worst case; within 2 points, the most stable, then the simplest.
 
-Gain over random, by course, in points (blend and rankavg out-of-sample at the shipped k):
+Gain over random, by course, in points. The per-course columns are in-sample at the shipped k (blend and rankavg use k = 2 and 3, set on all four courses); only the "Worst course (LOCO)" column is out-of-sample for them, with k chosen on the other three courses. marks and v1.3 have no parameter.
 
-| Method | CN | GAMAT301 | GYMAT301 | PCEOT501 | Worst course |
+| Method | CN | GAMAT301 | GYMAT301 | PCEOT501 | Worst course (LOCO) |
 |---|---|---|---|---|---|
 | **marks (default)** | +25.7 | +24.4 | +41.2 | +18.8 | **+18.8** |
 | v13 (v1.3) | +29.0 | +32.9 | +19.2 | +18.6 | +18.6 |
@@ -273,7 +273,8 @@ Stability, sd of the gain in points over 20 seeded perturbations (lower is stead
 
 **Caveats:**
 - **n = 4 courses,** and the method was chosen on them.
-- **Notes prior:** the frozen forecasts hold their notes prior as weight hints rather than page counts, so the log-compressed page prior was not exercised by real page counts.
+- **Notes prior:** the frozen forecasts hold their notes prior as weight hints rather than page counts, so the page prior, log1p(pages/median) capped at 2.5, was not exercised by real page counts.
+- **Topic size:** in every blind snapshot the effort ("share of the syllabus") is effectively the topic count, because there are no page ranges, and `marks` ignores topic size. The bake-off therefore cannot show whether `marks` over-picks big topics once page sizes vary.
 - **Strict scores** were measured for v1.3 (CN 65% / 83%, GYMAT301 67% / 88%) but not re-measured for 1.4.0.
 - **PCEOT501:** no notes, so the topics are syllabus items, with 7 RAT206 papers as history. The syllabus parser was written after this paper was seen, so it isn't a blind result.
 - **GYMAT301 and GAMAT301:** blind. Every forecast was frozen before the paper was opened. The "automatic" versions drop papers whose text garbled; the "fixed" versions have their own papers transcribed from page images.
