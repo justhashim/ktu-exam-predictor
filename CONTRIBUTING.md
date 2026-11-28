@@ -8,7 +8,7 @@ Thanks for helping. Fixes for new courses, better extraction from scanned papers
 python3 -m unittest discover -s tests -v
 ```
 
-The tests run offline and in temporary folders. They take about a second and need nothing beyond Python 3.8+.
+The tests run offline and in temporary folders. They take a few seconds and need nothing beyond Python 3.8+.
 
 ## Ground rules
 
@@ -22,6 +22,10 @@ This skill runs on students' machines, and its text is loaded into an AI agent's
 - **Private data stays out.** `references/student.md` is git-ignored. Never commit a student's calendar, papers or notes.
 
 If a rule blocks something you really need, change the rule in the test, and say why in the pull request.
+
+## Licence of contributions
+
+The project is under the [GNU AGPL v3](LICENSE). By opening a pull request, you agree that your contribution is licensed under the same terms.
 
 ## Reporting a real exam
 
