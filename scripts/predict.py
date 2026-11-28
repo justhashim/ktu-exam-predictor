@@ -548,6 +548,79 @@ def topic_forecast(p_hist, topics, prior, alpha):
     return adj
 
 
+METHODS = ("v13", "blend", "rankavg", "marks")
+
+
+def history_weight(n_papers, k):
+    """Weight of the history model: n / (n + k), so more clean papers count for more. 0 with no papers."""
+    return n_papers / (n_papers + k) if n_papers > 0 else 0.0
+
+
+def topic_marks(papers, qs, topics, upto):
+    """{topic: marks it carried in papers before index `upto`}. A question's marks are split equally among its
+    tagged topics; questions of a model paper count twice."""
+    out = {t: 0.0 for t in topics}
+    for q in qs:
+        if q["paper"] >= upto:
+            continue
+        tags = [t for t in q.get("topics", []) if t in out]
+        if not tags:
+            continue
+        w = 2.0 if papers[q["paper"]].get("model") else 1.0
+        for t in tags:
+            out[t] += w * q["marks"] / len(tags)
+    return out
+
+
+def percentile_ranks(scores):
+    """1.0 = best, 0.0 = worst; ties share the mean of their positions; a single topic is 1.0."""
+    items = sorted(scores, key=lambda t: (scores[t], t))
+    n = len(items)
+    if n <= 1:
+        return {t: 1.0 for t in items}
+    out, i = {}, 0
+    while i < n:
+        j = i
+        while j + 1 < n and scores[items[j + 1]] == scores[items[i]]:
+            j += 1
+        for t in items[i:j + 1]:
+            out[t] = (i + j) / 2 / (n - 1)
+        i = j + 1
+    return out
+
+
+def _unit(d):
+    m = max(d.values(), default=0.0)
+    return {t: (v / m if m > 0 else 0.0) for t, v in d.items()}
+
+
+def rank_scores(method, *, p_hist, topics, prior, n_papers, k, marks, alpha=0.25):
+    """{topic: {"p", "p_history", "p_notes"}} for one ranking method; p is in [0, 1].
+    v13: fixed alpha blend (v1.3). blend: w*h + (1-w)*notes, w = n/(n+k). rankavg: w*rank(h) + (1-w)*rank(notes).
+    marks: marks carried in past papers; topics never asked follow, ordered by the notes prior."""
+    if method not in METHODS:
+        raise ValueError(f"unknown ranking method {method!r}")
+    if method == "v13":
+        return topic_forecast(p_hist, topics, prior, alpha)
+    w = history_weight(n_papers, k) if p_hist is not None else 0.0
+    base = topic_forecast(p_hist, topics, prior, w)
+    if method == "blend":
+        return base
+    if method == "rankavg":
+        h = topic_forecast(p_hist, topics, prior, 1.0)
+        rh = percentile_ranks({t: h[t]["p"] for t in topics})
+        rn = percentile_ranks(prior)
+        score = _unit({t: w * rh[t] + (1 - w) * rn[t] for t in topics})
+    else:
+        if any(v > 0 for v in marks.values()):
+            top = max(marks.values())
+            score = _unit({t: marks.get(t, 0.0) / top + 1e-3 * prior[t] for t in topics})
+        else:
+            score = _unit(prior)
+    return {t: {"p": float(score[t]), "p_history": base[t]["p_history"], "p_notes": base[t]["p_notes"]}
+            for t in topics}
+
+
 def order_global(adj):
     return sorted(adj, key=lambda t: -adj[t]["p"])
 
