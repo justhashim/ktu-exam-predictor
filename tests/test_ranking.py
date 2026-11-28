@@ -1,9 +1,59 @@
 """Ranking methods (blend, rank average, past-paper marks), the notes prior and method configuration.
 See docs/superpowers/specs/2026-11-29-robust-ranking-design.md."""
-import math, os, random, unittest
+import json, math, os, random, shutil, subprocess, sys, unittest
 
 import _util as U  # noqa: F401  (sets sys.path for scripts/)
 import predict
+
+
+def make_subject(name, rank_method=None, extra=None, n_papers=8, model_last=False, seed=3):
+    """A small hand-built subject folder (no extraction): 3 modules, 14 topics, `n_papers` papers of the course.
+    Returns its predictor folder. rank_method None leaves the key out (like every pre-1.4 subject.json)."""
+    D = os.path.join(U.TMP, name, "predictor")
+    if os.path.exists(os.path.dirname(D)):
+        shutil.rmtree(os.path.dirname(D))
+    os.makedirs(D)
+    rng = random.Random(seed)
+    names = {"R1": "Rec: tree", "R2": "Rec: master", "R3": "Rec: substitution", "A1": "Asymptotics", "S1": "Sorting",
+             "G1": "Greedy", "G2": "Knapsack", "D1": "Dynamic programming", "D2": "Shortest paths", "B1": "Backtracking",
+             "B2": "Bin packing", "C1": "Complexity classes", "C2": "Approximation", "C3": "Randomised"}
+    mod = {"R1": 1, "R2": 1, "R3": 1, "A1": 1, "S1": 1, "G1": 2, "G2": 2, "D1": 2, "D2": 2, "B1": 3, "B2": 3, "C1": 3, "C2": 3, "C3": 3}
+    topics, page = {}, {1: 1, 2: 1, 3: 1}
+    for k, nm in names.items():
+        n = rng.randint(1, 12)
+        topics[k] = {"name": nm, "module": mod[k], "notes": [f"M{mod[k]}:{page[mod[k]]}-{page[mod[k]] + n - 1}"], "syllabus": "in"}
+        page[mod[k]] += n
+    topics["B2"]["notes"] = [f"M3:{page[3]}-{page[3]}"]      # asked every time, one notes page (the DAA bin-packing case)
+    page[3] += 1
+    topics["C3"].pop("notes")                                # a topic with no notes at all
+    keys = sorted(topics)
+    weights = {k: (6 if k in ("B2", "R2", "G1") else 1 + rng.randint(0, 3)) for k in keys}
+    papers = []
+    for i in range(n_papers):
+        model = model_last and i == n_papers - 1
+        qs = []
+        for qi in range(1, 13):
+            tags = list(dict.fromkeys(rng.choices(keys, [weights[k] for k in keys], k=rng.choice([1, 1, 2]))))
+            part = "A" if qi <= 6 else "B"
+            qs.append({"q": f"{part}{qi}", "marks": 3 if part == "A" else 9, "topics": tags,
+                       "text": f"Explain {' and '.join(names[t] for t in tags)} point {qi} of paper {i} {rng.random():.4f}"})
+        papers.append({"id": f"P{i}", "label": f"Nov {2015 + i}", "type": "regular", "course": "PCXXT501",
+                       "questions": qs, **({"model": True} if model else {})})
+    json.dump({"code": "PCXXT501", "name": "Test Course", "old_codes": [], "modules": 3,
+               "pattern": {"part_a": 6, "part_a_marks": 3, "part_b_marks": 9, "subq": 18},
+               "alpha_history": 0.25, "course_boost": 3.0, "new_topic_questions": {},
+               **({"rank_method": rank_method} if rank_method else {}), **(extra or {})},
+              open(os.path.join(D, "subject.json"), "w"))
+    json.dump({"topics": topics}, open(os.path.join(D, "topics.json"), "w"))
+    json.dump({"papers": papers}, open(os.path.join(D, "papers.json"), "w"))
+    return D
+
+
+def run_predict(D):
+    r = subprocess.run([sys.executable, os.path.join(U.SCRIPTS, "predict.py"), D, "--label", "Nov 2026"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return json.load(open(os.path.join(D, "results.json"), encoding="utf-8"))
 
 
 class TestNotesPrior(unittest.TestCase):
@@ -140,6 +190,92 @@ class TestResolveMethod(unittest.TestCase):
     def test_fetch_no_longer_writes_alpha(self):
         src = open(os.path.join(os.path.dirname(U.__file__), "..", "scripts", "fetch.py"), encoding="utf-8").read()
         self.assertNotIn('setdefault("alpha_history"', src)
+
+
+def history_matrices(cfg, papers, topics, qs):
+    keys = sorted(topics)
+    X = [[0.0] * len(keys) for _ in papers]; C = [[0.0] * len(keys) for _ in papers]
+    for q in qs:
+        for t in q["topics"]:
+            X[q["paper"]][keys.index(t)] = 1.0; C[q["paper"]][keys.index(t)] += 1
+    return keys, X, C
+
+
+class TestOneRankingPath(unittest.TestCase):
+    def test_v13_reproduces_v130(self):
+        gold = json.load(open(os.path.join(os.path.dirname(__file__), "golden_v13.json"), encoding="utf-8"))
+        R = run_predict(make_subject("g13", "v13"))
+        self.assertEqual([t["key"] for t in R["topics"]], gold["order"])
+        for t in R["topics"]:
+            self.assertAlmostEqual(t["p"], gold["p"][t["key"]], places=8)
+        self.assertEqual([h["paper"] for h in R["holdout"]], [h["paper"] for h in gold["holdout"]])
+        for h, g in zip(R["holdout"], gold["holdout"]):
+            self.assertEqual(h["curves"]["v13"], g["curve"])
+
+    def test_results_record_method(self):
+        for m in ("marks", "blend"):
+            R = run_predict(make_subject("rec_" + m, m, extra={"rank_k": 4}))
+            self.assertEqual(R["rank_method"], m)
+            self.assertEqual(R["rank_k"], 4.0 if m == "blend" else None)
+            self.assertIn(m, R["holdout"][0]["curves"])
+            for c in ("history only", "notes only", "random"):
+                self.assertIn(c, R["holdout"][0]["curves"])
+
+    def test_alpha_history_without_rank_method_uses_default(self):
+        R = run_predict(make_subject("alpha_only", None, extra={"alpha_history": 0.9}))
+        self.assertEqual(R["rank_method"], predict.DEFAULT_METHOD)
+
+    def test_forecast_md_names_method(self):
+        words = {"v13": "history x", "blend": "w = P/(P + k)", "rankavg": "average of their history rank",
+                 "marks": "marks they carried in past papers"}
+        for m, w in words.items():
+            D = make_subject("md_" + m, m); run_predict(D)
+            self.assertIn(w, open(os.path.join(D, "FORECAST.md"), encoding="utf-8").read(), m)
+
+    def test_backtest_scores_configured_method(self):
+        rows = {}
+        for m in ("marks", "v13"):
+            D = make_subject("bt_" + m, m)
+            R = run_predict(D)
+            cfg, papers, topics, qs = predict.load(D)
+            keys, X, C = history_matrices(cfg, papers, topics, qs)
+            types = [p["type"] for p in papers]
+            _, opts = predict.resolve_method(cfg)
+            eff = predict.effort_map(topics)
+            want = []
+            for k in range(3, len(papers)):
+                order, _ = predict.rank_topics(m, opts, cfg, papers, topics, qs, X, C, types, keys, k, [1, 2, 3], types[k])
+                pq = [q for q in qs if q["paper"] == k]
+                want.append(predict.attainable(pq, predict.covers(predict.take_share(order, eff, 0.4))))
+            self.assertAlmostEqual(R["backtest"]["40%"]["mean"], sum(want) / len(want), places=9)
+            rows[m] = R["backtest"]["40%"]["mean"]
+        self.assertNotEqual(rows["marks"], rows["v13"])
+
+    def test_holdout_model_paper_does_not_boost_itself(self):
+        D = make_subject("model_ho", "blend", model_last=True)
+        cfg, papers, topics, qs = predict.load(D)
+        last = len(papers) - 1
+        tagged = {t for q in qs if q["paper"] == last for t in q["topics"]}
+        self.assertTrue(all(topics[t].get("model") for t in tagged))          # load(): the final forecast boosts them
+        before = predict.model_flags(topics, papers, qs, last)
+        for t in tagged:
+            self.assertFalse(before[t].get("model"), t)
+        self.assertTrue(all(predict.model_flags(topics, papers, qs, last + 1)[t].get("model") for t in tagged))
+        self.assertEqual(sum(1 for t in topics.values() if t.get("model")), len(tagged))   # input not mutated
+
+    def test_hand_set_model_flag_survives(self):
+        D = make_subject("model_hand", "blend")
+        tj = os.path.join(D, "topics.json"); T = json.load(open(tj))
+        T["topics"]["A1"]["model"] = True; json.dump(T, open(tj, "w"))
+        cfg, papers, topics, qs = predict.load(D)
+        self.assertTrue(predict.model_flags(topics, papers, qs, 3)["A1"]["model"])
+
+    def test_few_papers_every_method_gives_full_order(self):
+        for n in (1, 2):
+            for m in predict.METHODS:
+                R = run_predict(make_subject(f"few{n}{m}", m, n_papers=n))
+                self.assertEqual(len(R["topics"]), 14, (n, m))
+                self.assertEqual(R["holdout"], [])
 
 
 if __name__ == "__main__":
