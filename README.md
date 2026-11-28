@@ -56,28 +56,20 @@ It takes about a minute, and it's free: plain Python, nothing to install from pi
 
 Then we take the **real exam paper** and count how many marks you could have answered each way. The forecast only gets material from **before** the exam: no peeking at the paper it's tested on.
 
-**Strict and lenient.** We count marks two ways, because a question doesn't always match a topic name exactly:
-- **Lenient:** a question counts if the topic you studied includes it, even when the topic's name doesn't say so. For example, PPP is explained inside the notes for "Framing", so studying Framing covers a PPP question.
-- **Strict:** a question counts only if a topic on the list is clearly about it. If no topic is named for it, it counts as missed, even if it's somewhere in the notes.
+**Numbers for version 1.4.0.** The default ranking was replayed on frozen forecasts of four real Nov 2026 papers (eight versions of the forecast), with questions tagged by hand to the topic list. Each cell is the share of the paper's marks you could answer after studying the top 40% / 60% of the syllabus, against the mean of 500 random topic orders:
 
-Strict is the tougher, safer number. The truth for a careful student is usually in between.
+| Real exam (Nov 2026) | Top 40% studied | Top 60% studied |
+|---|---|---|
+| **Computer Networks** (PCCST501) | **77%** (random 51%) | **95%** (random 69%) |
+| **Microcontrollers & Embedded Systems** (PCEOT501), automatic topics | **67%** (random 40%) | **72%** (random 57%) |
+| PCEOT501, topics from the syllabus | **72%** (random 49%) | **77%** (random 68%) |
+| **Maths for Electrical & Physical Science 3** (GYMAT301) | **95%** (random 48%) | **100%** (random 68%) |
+| **Maths for Computer & Information Science 3** (GAMAT301) | **85%** (random 51%) | **90–95%** (random 73%) |
 
-| Real exam (Nov 2026) | Top 40% studied: strict | Top 40%: lenient | Top 60%: strict | Top 60%: lenient |
-|---|---|---|---|---|
-| **Computer Networks** (PCCST501) | **65%** (random 40%) | **85%** (random 54%) | **83%** (random 56%) | **95%** (random 73%) |
-| **Microcontrollers & Embedded Systems** (PCEOT501) | **67%** (random 49%) | **67%** (random 49%) | **90%** (random 68%) | **90%** (random 68%) |
-| **Maths for Electrical & Physical Science 3** (GYMAT301) | **67%** (random 46%) | **72%** (random 48%) | **88%** (random 64%) | **93%** (random 67%) |
-| **Maths for Computer & Information Science 3** (GAMAT301) | **77%** (random 49%) | **90%** (random 53%) | **90%** (random 66%) | **95%** (random 72%) |
-
-Each cell is the share of the paper's marks you could answer. For PCEOT501 the topics *are* the syllabus items, so every question matched a named topic and strict equals lenient.
-
-In plain words:
-- **Studying in the tool's order beat picking topics at random** on all four papers, on both counts: by 18 to 38 points at 40% of the syllabus.
-- **Past questions do come back.** On the GYMAT301 paper, two of the long questions were near-copies of earlier GYMAT301 questions.
-- **It works even with almost nothing to go on.** PCEOT501 is from a brand-new branch: no notes, no past papers of its own. Because the tool reads the official syllabus, a 20-mark module that no old paper had was still on the list.
+Averaged over 30%, 40%, 50% and 60% of the syllabus, the forecast beat random by 15 to 41 points on every one of the eight versions. **The worst case is +15.5 points** (PCEOT501 from syllabus topics). These are lenient scores (a question counts if a topic you studied holds it); strict scores were not re-measured for 1.4.0.
 
 > [!WARNING]
-> **That's only four real papers, so treat the numbers as rough.** The tool tells you which **topics** matter, not the exact questions. Cover every module, because each one carries the same marks. No forecast replaces studying.
+> **That's only four courses, and the ranking method was chosen on them, so treat the numbers as rough.** The tool tells you which **topics** matter, not the exact questions. Cover every module, because each one carries the same marks. No forecast replaces studying.
 
 ## Install
 
@@ -227,10 +219,17 @@ A misfit prints a warning, and `--skip-old CODE` drops it for good. On 7 calibra
 
 ## Ranking model
 
-For each topic *t*, `P(t is asked) = α · history(t) + (1 − α) · prior(t)`, with α = 0.25.
+Four ranking methods are built in; `"rank_method"` in `subject.json` picks one, and the default is **`marks`**, chosen by measurement (see Evaluation).
 
-- **history:** an L2-regularised logistic regression, trained on rolling windows of past papers. Its features are frequency, recency (decay 0.7 per paper), presence in the last paper, presence in the last paper of the same type (regular or supplementary), intensity and gap. It needs at least 3 papers; below that, α falls to 0.
-- **prior:** `min(2.5, sqrt(pages / median pages))`, scaled to the expected number of distinct topics per paper. Topics with no notes pages use a weight hint (ktunotes recurrence, or 1.0 for syllabus items). Model-paper topics get `1 − (1 − p)(1 − 0.3)`.
+- **`marks` (default):** a topic's score is the marks it carried in past papers (a question's marks split equally among its tagged topics; the model paper counts twice). Topics never asked follow, ordered by the notes prior.
+- **`blend`:** `P(t) = w · history(t) + (1 − w) · prior(t)` with `w = P / (P + k)`, P the number of papers used and `rank_k` (default 2) the one global setting.
+- **`rankavg`:** the same `w`, applied to each topic's percentile rank by history and by notes.
+- **`v13`:** the v1.3 method (fixed 0.25 / 0.75 blend, square-root prior, "Name:" prefix families), kept for comparison; the only method that reads `alpha_history`.
+
+The backtest and holdout tables in `FORECAST.md` score whichever method produced the study order. Families come only from a `family` field or a split topic's parent, not from topic names.
+
+- **history (blend, rankavg):** an L2-regularised logistic regression, trained on rolling windows of past papers. Its features are frequency, recency (decay 0.7 per paper), presence in the last paper, presence in the last paper of the same type (regular or supplementary), intensity and gap. It needs at least 3 papers; below that, w falls to 0 and the order is the notes order.
+- **prior:** `min(2.5, log(1 + pages / median pages))` (v13: `sqrt`), scaled to the expected number of distinct topics per paper. Topics with no notes pages use a weight hint (ktunotes recurrence, or 1.0 for syllabus items). Model-paper topics get `1 − (1 − p)(1 − 0.3)`.
 - **Study order:** round-robin across modules by P, because each 2024-scheme module carries equal marks.
 - **Likely questions:** questions are clustered into families (TF-IDF cosine, average linkage at 0.55, at most one question per paper in a family). Each family's chance is scaled so that the expected repeats match the observed reuse rate of recent same-type papers.
 
@@ -245,41 +244,30 @@ For each topic *t*, `P(t is asked) = α · history(t) + (1 − α) · prior(t)`,
   - **strict:** only a topic named for the content; otherwise a `NEW_*` tag that no forecast can cover. `score.py --tags strict` uses this set.
 - **Freezing:** the forecast uses pre-exam material only. `score.py` scores a real paper against a frozen snapshot of the forecast.
 
-Strict and lenient at 40% / 60% of the syllabus. "Most reachable" is what studying every topic would give:
+**Choosing the default (v1.4.0).** `scripts/evaluate.py` replays frozen forecasts with each method on the real papers, never touching the study folders:
+- **Score:** the share of marks a student can answer at 30/40/50/60% of the syllabus, minus the mean of 500 seeded random orders. The gain is the mean difference in points.
+- **Unit:** the course (CN, PCEOT501, GAMAT301, GYMAT301); a course's gain is the mean over its forecast versions.
+- **Parameter:** `k` for `blend` and `rankavg` is chosen leave-one-course-out, so its gain on each course is out-of-sample.
+- **Stability:** 20 seeded perturbations per forecast (notes weights scaled by 0.5 to 1.5, random shared "Name:" prefixes) and the spread of the gain.
+- **Rule:** drop methods at or below random on any course; pick the highest worst case; within 2 points, the most stable, then the simplest.
 
-| Paper | Strict | Lenient | Random (strict / lenient) | Most reachable: strict / lenient |
-|---|---|---|---|---|
-| CN (PCCST501) | 65% / 83% | 85% / 95% | 40–56% / 54–73% | 83% / 100% |
-| PCEOT501 | 67% / 90% | 67% / 90% | 49–68% | 100% |
-| GYMAT301 | 67% / 88% | 72% / 93% | 46–64% / 48–67% | 95% / 100% |
-| GAMAT301 | 77% / 90% | 90% / 95% | 49–66% / 53–72% | 95% / 100% |
+Gain over random, by course, in points (blend and rankavg out-of-sample at the shipped k):
 
-Full lenient curves, current version, Nov 2026 papers:
+| Method | CN | GAMAT301 | GYMAT301 | PCEOT501 | Worst course | Stability (sd of gain) |
+|---|---|---|---|---|---|---|
+| **marks (default)** | +25.7 | +24.4 | +41.2 | +18.8 | **+18.8** | **0.42** |
+| v13 (v1.3) | +29.0 | +32.9 | +19.2 | +18.6 | +18.6 | 7.57 |
+| blend | +30.2 | +32.9 | +28.3 | +18.2 | +14.4 | 3.96 |
+| rankavg | +29.0 | +32.9 | +28.4 | +17.7 | +14.4 | 3.85 |
 
-| Syllabus studied | 20% | 30% | 40% | 50% | 60% | 70% | 80% |
-|---|---|---|---|---|---|---|---|
-| **CN (PCCST501):** forecast | 50% | 75% | 85% | 95% | 95% | 100% | 100% |
-| CN: random | 30% | 42% | 54% | 63% | 73% | 82% | 88% |
-| **PCEOT501:** forecast | 35% | 43% | 67% | 73% | 90% | 90% | 95% |
-| PCEOT501: random | 26% | 37% | 49% | 59% | 68% | 78% | 87% |
-| **GYMAT301:** forecast | 52% | 57% | 72% | 72% | 93% | 100% | 100% |
-| GYMAT301: fully automatic | 52% | 52% | 62% | 72% | 93% | 100% | 100% |
-| GYMAT301: random | 26% | 38% | 48% | 58% | 67% | 76% | 85% |
-| **GAMAT301:** forecast | 47% | 73% | 90% | 95% | 95% | 95% | 100% |
-| GAMAT301: fully automatic | 68% | 85% | 90% | 95% | 95% | 95% | 100% |
-| GAMAT301: random | 30% | 41% | 53% | 63% | 72% | 82% | 89% |
+`marks` and v1.3 are within 2 points on the worst course (`marks` is 0.2 ahead), so the choice rests on stability: perturbing the notes weights and topic names moves the v1.3 gain by about 7.6 points and the `marks` gain by 0.4. All the data come from four courses, so the numbers are rough. The DAA paper (Nov 2026), which was seen while debugging and kept out of the choice, gave `marks` +29.6 and +10.1 points over random on its two forecast versions; v1.3 gave +26.7 and -21.1. The full tables are in `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
 
 **Caveats:**
-- **n = 4 papers.**
-- **CN:** questions were tagged to the topic whose notes pages hold the content. The ktunotes topic list was checked for leakage: no Nov 2026 tags, and none of the paper's distinctive questions.
+- **n = 4 courses,** and the method was chosen on them.
+- **Notes prior:** the frozen forecasts hold their notes prior as weight hints rather than page counts, so the log-compressed page prior was not exercised by real page counts.
+- **Strict scores** were measured for v1.3 (CN 65% / 83%, GYMAT301 67% / 88%) but not re-measured for 1.4.0.
 - **PCEOT501:** no notes, so the topics are syllabus items, with 7 RAT206 papers as history. The syllabus parser was written after this paper was seen, so it isn't a blind result.
-- **GYMAT301:** blind. Every forecast was frozen before the paper was opened, and the newest download was the May 2026 paper.
-  - The "forecast" row is the skill run as `SKILL.md` directs: the course's own two past papers (Nov 2025, May 2026) were transcribed from page images, because PDF text garbles maths. The flagged older course, MAT102, was left out.
-  - The "fully automatic" row skipped that step: it dropped both garbled papers and ranked from MAT102 papers and the model paper.
-  - Two Part B questions repeated earlier GYMAT301 questions.
-- **GAMAT301:** blind, frozen the same way. There was no older course. The "forecast" row has the Nov 2025 and May 2026 papers and the model paper transcribed. The fully automatic run read this paper's text well enough, so it did as well or better.
-  - Strict misses: two general continuous-random-variable questions (find c for a pdf; the mean and variance of 2X − 3). The topic list has named distributions only, with no general "continuous random variable" topic.
-  - A random-walk question was covered only because the skill added that topic from the syllabus.
+- **GYMAT301 and GAMAT301:** blind. Every forecast was frozen before the paper was opened. The "automatic" versions drop papers whose text garbled; the "fixed" versions have their own papers transcribed from page images.
 - **The full record** is in `references/lessons.md`.
 
 ## Command line
@@ -315,7 +303,7 @@ The code needs Python 3.8+ and the standard library only. Optional: `pdftotext`/
 <study dir>/<SUBJECT>/
 ├── notes/, papers/      the student's own files (picked up by prepare)
 └── predictor/
-    ├── subject.json     code, predecessors, skip_old, exam pattern, alpha, course_boost
+    ├── subject.json     code, predecessors, skip_old, exam pattern, rank_method, course_boost
     ├── topics.json      key -> {name, module, source, notes pages, weight_hint, model, syllabus_items, family, covers}
     ├── papers.json      papers[] -> {id, label, type, course, scheme, model, questions[]}
     │                    question: {q: "A1" | "B11a", marks, topics: [keys], text}

@@ -7,6 +7,22 @@ All notable changes to the KTU exam predictor skill. The format follows Keep a C
 
 When you release, bump `metadata.version` in `SKILL.md` to match the newest heading here; a test checks the two agree.
 
+## [1.4.0] - 2026-11-29
+
+The ranking now beats random on every real paper it was replayed on, and the backtest and holdout tables measure the ranking `FORECAST.md` publishes. Built from the DAA fix-pass regression: after its inputs were improved the forecast fell from 78% to 30% of marks at 40% of the syllabus (random 53%), because of the ranking, not the data.
+
+### Added
+- **Three ranking methods beside v1.3**, picked with `"rank_method"` in `subject.json`: `marks` (marks carried in past papers, model paper twice, never-asked topics by notes size), `blend` (`w = P / (P + k)` history weight, `rank_k`, default 2) and `rankavg` (percentile-rank average). `v13` keeps the old fixed 0.25 blend.
+- **`scripts/evaluate.py`**: replays frozen forecasts with each method on hand-tagged real papers, picks the global `k` leave-one-course-out, measures stability under perturbed notes weights and topic names, and applies the decision rule. `references/eval_manifest.example.json` shows the manifest shape; manifests and snapshots stay outside the repository. Results: `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
+- `results.json` records `rank_method`, `rank_k` and `history_weight`; `FORECAST.md` names the method.
+
+### Changed
+- **The default ranking is `marks`.** On four courses (eight frozen forecasts) its worst course gains 18.8 points over random, against 18.6 for v1.3, and it is far steadier: perturbing notes weights and topic names moves its gain by 0.4 points (v1.3: 7.6).
+- **`alpha_history` is read only by `v13`.** Every existing `subject.json` carries it, so honouring it elsewhere would have kept every course on the old method. `fetch.py` no longer writes it.
+- **Backtest and holdout score the configured method** (they used to score the history model alone). The history-only and notes-only curves stay for comparison. A held-out model paper no longer boosts its own topics.
+- **Notes prior** is `min(2.5, log(1 + pages / median))` for the new methods (v13 keeps the square root).
+- **Topic families come only from a `family` field or a split topic's parent.** The "Name:" prefix rule is gone for the new methods (kept for `v13`), because clean names pulled weak pieces to the top (DAA: "Union by Rank", asked once, ranked 8th).
+
 ## [1.3.0] - 2026-11-28
 
 Ranks parts of one topic together, says how deep each module's Part B needs a student to go, and lists the notes sections inside each topic. Built from two real papers scored blind: DAA lost 11 marks to a heavily asked topic split into four small ones, and CN to sections hidden inside broader topics.
@@ -78,6 +94,7 @@ First tagged release.
 - `status`, `predict` and `autotag` subcommands for iterating, and `score.py` for blind scoring after the real exam.
 - Measured on four real Nov 2026 papers: studying the top 40% / 60% of topics covered 67–90% / 90–95% of marks (lenient), against 48–54% / 67–73% for random topic choice.
 
+[1.4.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.0.0...v1.1.0

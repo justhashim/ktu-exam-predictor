@@ -124,3 +124,23 @@ Snapshot `DAA/predictor/blind_nov2026/`, paper `nov2026_actual.json`.
 - **Rank parts of one topic as a family**, by their combined marks, and teach them together.
 - **For each module, check that the study list covers both parts of at least one Part B question**, using the pairs past papers set.
 - **Tell the student the backups count.** On this paper they held the last 4 marks.
+
+# Robust ranking check (29 Nov 2026)
+
+**What happened:** DAA's first automatic forecast scored 78% of marks at 40% of the syllabus (random 50%). After a fix pass that improved every input (all papers transcribed, model paper added, topics matched to the syllabus, tags corrected) the same course scored 30% (random 53%). Better data, worse forecast: the ranking was the cause.
+
+**Why (the v1.3 ranking):**
+1. **Prefix families.** Topics of a module sharing a "Name:" prefix were ranked as one block, so cleaner topic names ("Disjoint Sets: ...", "Branch and Bound: ...") pulled weak pieces up. "Union by Rank", asked once, ranked 8th.
+2. **A notes-heavy fixed blend.** Probability was 0.25 x history + 0.75 x notes prior whatever the number of papers, and the prior grows with notes page counts, so re-measured page ranges moved the ranking more than nine clean papers did. Bin packing, asked in 8 of 8 papers, ranked 28th with one notes page.
+3. **The 0.25 was chosen on one paper** (CN).
+4. **The backtest measured the wrong thing.** It scored the history model's order, not the order `FORECAST.md` published.
+
+**What changed:** families only from a `family` field or a split topic's parent; four selectable methods (`v13`, `blend`, `rankavg`, `marks`); a log-compressed prior; backtest and holdout score the published ranking and a held-out model paper no longer boosts itself; `evaluate.py` chooses the default on frozen real-paper tests.
+
+**Result:** `marks` (marks carried in past papers, model paper twice, never-asked topics by notes size) was chosen. Over four courses its worst course gained 18.8 points over random (v1.3: 18.6; blend and rankavg 14.4 out-of-sample), and its gain moved 0.4 points under perturbed notes weights and topic names (v1.3: 7.6). The margin on the worst case is small; the stability gap is the reason. The DAA paper was not used to choose: on it `marks` gained +29.6 and +10.1 points over random, v1.3 +26.7 and -21.1.
+
+**How to apply:**
+- **Don't set a weight on one paper.** A parameter earns its place only by holding up leave-one-course-out across courses.
+- **Measure the ranking you publish,** not a component of it.
+- **Test inputs that change,** not only the inputs that landed well: perturb page counts and topic names and check the order stays put.
+- **The frozen snapshots carry their notes prior as weight hints,** not page counts, so the page-count prior was not exercised by real notes in this check. Re-check when snapshots with real page ranges exist.
