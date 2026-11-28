@@ -637,9 +637,12 @@ def rank_scores(method, *, p_hist, topics, prior, n_papers, k, marks, alpha=0.25
 
 
 def model_flags(topics, papers, qs, upto):
-    """Shallow copy of topics whose "model" flag is the hand-set one plus topics tagged by a model paper before
-    paper `upto`, so a held-out model paper never boosts its own topics."""
-    out = {t: dict(m, model=bool(m.get("model_hand"))) for t, m in topics.items()}
+    """Shallow copy of topics whose "model" flag is the topics.json one plus topics tagged by a model paper before
+    paper `upto`, so a held-out model paper never boosts its own topics. ktu.py writes "model": true into
+    topics.json from the model paper's own topics, so when any model paper is held out or in the future
+    (index >= upto) the topics.json flags are ignored and only model papers before `upto` set flags."""
+    leak = any(p.get("model") for i, p in enumerate(papers) if i >= upto)
+    out = {t: dict(m, model=False if leak else bool(m.get("model_hand"))) for t, m in topics.items()}
     for q in qs:
         if q["paper"] < upto and papers[q["paper"]].get("model"):
             for t in q.get("topics", []):
