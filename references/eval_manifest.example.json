@@ -1,0 +1,6 @@
+[
+  {"name": "COURSE1 auto", "course": "COURSE1", "snapshot": "path/to/frozen_predictor_folder",
+   "paper": "path/to/real_paper.json", "tags": "topics"},
+  {"name": "COURSE2 seen while debugging", "course": "COURSE2", "snapshot": "path/to/another_frozen_folder",
+   "paper": "path/to/another_real_paper.json", "tags": "strict", "blind": false}
+]
