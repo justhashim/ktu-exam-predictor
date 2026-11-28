@@ -15,7 +15,7 @@ written inside the study folders). Score: the share of the real paper's marks a 
 of the syllabus studied (by notes pages), minus the mean of 500 seeded random orders; gain = mean of the four
 differences in points. The decision rule is in docs/superpowers/specs/2026-11-29-robust-ranking-design.md.
 """
-import argparse, functools, json, os, random, statistics, sys
+import argparse, atexit, functools, json, os, random, shutil, statistics, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import predict  # noqa: E402
@@ -51,7 +51,7 @@ def load_manifest(path, study_dir):
         name = e["name"]
         snap, paper = (os.path.join(study_dir, e[k]) for k in ("snapshot", "paper"))
         field = e.get("tags", "topics")
-        need = [os.path.join(snap, f) for f in ("subject.json", "topics.json", "papers.json")] + [paper]
+        need = [os.path.join(snap, f) for f in ("topics.json", "papers.json")] + [paper]
         gone = [os.path.relpath(f, study_dir) for f in need if not os.path.isfile(f)]
         if gone:
             problems.append(f"{name}: missing file {', '.join(gone)}")
@@ -60,11 +60,11 @@ def load_manifest(path, study_dir):
             problems.append(f"{name}: tags must be 'topics' or 'strict'")
             continue
         try:
-            _json(os.path.join(snap, "subject.json")); _json(os.path.join(snap, "papers.json"))
+            _json(os.path.join(snap, "papers.json"))
             topics = _json(os.path.join(snap, "topics.json"))["topics"]
             qs = _json(paper)["questions"]
             tags = {t for q in qs for t in (q.get(field) or q.get("topics", []))}
-            predict.load(snap)
+            predict.load(_workdir(snap))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
             problems.append(f"{name}: unreadable file ({type(ex).__name__})")
             continue
@@ -81,6 +81,30 @@ def load_manifest(path, study_dir):
 
 
 # ------------------------------------------------------------------ ranking and scoring
+@functools.lru_cache(maxsize=None)
+def _workdir(snapshot):
+    """Folder predict.load can read. A snapshot that kept only topics.json, papers.json and results.json (some do)
+    is copied to a temporary folder with the subject.json of its parent folder, else a default 2024-scheme one;
+    the study folder itself is never written."""
+    if os.path.isfile(os.path.join(snapshot, "subject.json")):
+        return snapshot
+    tmp = tempfile.mkdtemp(prefix="ktu-eval-")
+    atexit.register(shutil.rmtree, tmp, True)
+    for f in ("topics.json", "papers.json"):
+        shutil.copy(os.path.join(snapshot, f), tmp)
+    up = os.path.join(os.path.dirname(snapshot.rstrip(os.sep)), "subject.json")
+    if os.path.isfile(up):
+        shutil.copy(up, tmp)
+    else:
+        topics = _json(os.path.join(snapshot, "topics.json"))["topics"]
+        papers = _json(os.path.join(snapshot, "papers.json")).get("papers", [])
+        json.dump({"code": (papers[-1].get("course") if papers else None) or "COURSE", "old_codes": [],
+                   "modules": max([t.get("module") or 0 for t in topics.values()] + [4]),
+                   "pattern": {"part_a": 8, "part_a_marks": 3, "part_b_marks": 9, "subq": 26}},
+                  open(os.path.join(tmp, "subject.json"), "w"))
+    return tmp
+
+
 def _matrices(papers, topics, qs):
     keys = sorted(topics)
     idx = {k: i for i, k in enumerate(keys)}
@@ -95,7 +119,7 @@ def rank_snapshot(snapshot, method, k, mutate=None):
     """(order, topics): the snapshot re-ranked in memory with `method` from its subject.json, topics.json and
     papers.json (the real paper is not among them). `mutate(topics)` may change the loaded topics first. Writes
     nothing. v13 is always the fixed 0.25 blend, whatever alpha_history the snapshot carries."""
-    cfg, papers, topics, qs = predict.load(snapshot)
+    cfg, papers, topics, qs = predict.load(_workdir(snapshot))
     if mutate:
         mutate(topics)
     cfg = {key: v for key, v in cfg.items() if key not in ("rank_method", "rank_k", "alpha_history")}
@@ -156,7 +180,7 @@ def entry_gain(entry, method, k, mutate=None):
 # ------------------------------------------------------------------ perturbation
 def perturb(seed):
     """mutate(topics) for one stability trial: every topic's notes page count scaled by a factor in [0.5, 1.5]
-    (never below one page), and topics of each module given shared "Xn: " name prefixes in groups of 2 to 4."""
+    (never below one page; weight_hint, the prior's input where there are no pages, is scaled likewise), and topics of each module given shared "Xn: " name prefixes in groups of 2 to 4."""
     def mutate(topics):
         rng = random.Random(seed)
         for k in sorted(topics):
@@ -169,6 +193,8 @@ def perturb(seed):
                 new.append(f"{head}:{int(a)}-{int(a) + n - 1}")
             if new:
                 topics[k]["notes"] = new
+            if topics[k].get("weight_hint"):         # snapshots built from scanned notes: the hint is the prior's input
+                topics[k]["weight_hint"] = float(topics[k]["weight_hint"]) * f
         n_prefix = 0
         for m in sorted({t.get("module") for t in topics.values()}, key=str):
             ks = sorted(k for k in topics if topics[k].get("module") == m)
