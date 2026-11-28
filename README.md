@@ -2,7 +2,7 @@
 
 # KTU Exam Predictor
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](#install)
 [![Agent skill](https://img.shields.io/badge/agent-skill-d97757.svg)](https://www.npmjs.com/package/skills)
@@ -21,6 +21,7 @@ Tell it your KTU subject. It tells you which topics to study first.
 - [Use it](#use-it)
 - [Use it in web ChatGPT or Gemini](#use-it-in-web-chatgpt-or-gemini)
 - [Is it safe?](#is-it-safe)
+- [Licence](#licence)
 
 **For developers:** how it's built and measured
 - [Pipeline](#pipeline)
@@ -176,6 +177,14 @@ Yes, it was built with that in mind. Papers and notes are written by other peopl
 - **It never runs anything** found inside them.
 - **It only downloads** from the few sites it needs.
 - **Anything that looks like a trick aimed at the AI is hidden,** and you're told about it.
+
+## Licence
+
+It's open source under the [GNU AGPL v3](LICENSE). Anyone can use it, study it, change it and share it, including for work or for money.
+
+The one condition: if you change it and share your version, or run your version as a website or app for other people, you have to publish your source code under the same licence. So improvements stay open for every student.
+
+Versions up to 1.3.0 were released under the MIT License, and copies of those keep their MIT terms. See [NOTICE](NOTICE).
 
 ---
 

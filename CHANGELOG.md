@@ -9,6 +9,8 @@ When you release, bump `metadata.version` in `SKILL.md` to match the newest head
 
 ## [1.4.0] - 2026-11-29
 
+**Licence change:** from this version the skill is under the GNU Affero General Public License v3 (AGPL-3.0-only) instead of MIT. It stays open source: anyone may use, change and share it, but a changed version that is distributed or run as a network service must publish its source under the same licence. Versions up to 1.3.0 remain under MIT, and `NOTICE` keeps the MIT notice for code contributed under it.
+
 The ranking now beats random on every real paper it was replayed on, and the backtest and holdout tables measure the ranking `FORECAST.md` publishes. Built from the DAA fix-pass regression: after its inputs were improved the forecast fell from 78% to 30% of marks at 40% of the syllabus (random 53%), because of the ranking, not the data.
 
 ### Added
