@@ -553,19 +553,20 @@ GENERIC_PREFIX = re.compile(r"(?i)^(?:(?:module|unit|part|chapter|section)\s*[\w
 FAMILY_PREFIX_MAX = 6       # more topics than this sharing a "Name:" prefix is a heading over a module, not a family
 
 
-def topic_families(topics):
+def topic_families(topics, prefixes=False):
     """{topic key: family label}. Parts of one topic are ranked and taught together (DAA Nov 2026: recurrences
     split into four topics each looked minor, yet carried all of Module 1 Part B). First match wins: a hand-set
     "family" field; a split topic's parent ("parent", or "split" for the parent itself); 2 to FAMILY_PREFIX_MAX
     topics of one module sharing a "Name:" prefix that isn't generic ("Module 1: ..."); otherwise the topic's own
-    key. A family is always within one module: a label used in several modules gets " (Mn)" added."""
-    prefixes = {}
-    for k, t in topics.items():
+    key. The "Name:" prefix rule applies only with prefixes=True (v1.3 behaviour; v13 method).
+    A family is always within one module: a label used in several modules gets " (Mn)" added."""
+    groups = {}
+    for k, t in (topics.items() if prefixes else ()):
         name = str(t.get("name", ""))
         p = name.split(":", 1)[0].strip() if ":" in name else ""
         if p and not GENERIC_PREFIX.match(p):
-            prefixes.setdefault((t.get("module"), p.lower()), []).append((k, p))
-    by_prefix = {k: p for ks in prefixes.values() if 2 <= len(ks) <= FAMILY_PREFIX_MAX for k, p in ks}
+            groups.setdefault((t.get("module"), p.lower()), []).append((k, p))
+    by_prefix = {k: p for ks in groups.values() if 2 <= len(ks) <= FAMILY_PREFIX_MAX for k, p in ks}
     base = {}
     for k, t in topics.items():
         if t.get("family"):
@@ -705,7 +706,7 @@ def holdout(cfg, papers, topics, qs, X, C, types, keys, h, modules):
     p_hist = history_probs(X, C, types, h, types[h], keys)
     prior = notes_prior(topics, expected_topics(cfg, papers, qs, h))
     alpha = cfg.get("alpha_history", 0.25)
-    fam = topic_families(topics) if use_families(cfg) else None
+    fam = topic_families(topics, prefixes=True) if use_families(cfg) else None
     variants = {
         "history only": order_balanced(topic_forecast(p_hist, topics, prior, 1.0), topics, modules, fam),
         "notes only": order_balanced(topic_forecast(p_hist, topics, prior, 0.0), topics, modules, fam),
@@ -764,7 +765,7 @@ def main():
     p_hist = history_probs(X, C, types, P, target["type"], keys)
     prior = notes_prior(topics, expected_topics(cfg, papers, qs, P))
     adj = topic_forecast(p_hist, topics, prior, cfg.get("alpha_history", 0.25))
-    families = topic_families(topics)
+    families = topic_families(topics, prefixes=True)
     order = order_balanced(adj, topics, modules, families if use_families(cfg) else None)
     fam_size = {}
     for f in families.values():
