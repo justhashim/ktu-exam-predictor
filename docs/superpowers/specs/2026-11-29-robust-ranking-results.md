@@ -13,7 +13,11 @@ Not blind, never used in the choice: marks is above random on both DAA entries (
 
 Caveat on the data: every blind snapshot carries its notes prior as `weight_hint` (their `notes` page lists are empty apart from one GAMAT301 topic; the not-blind DAA fixed snapshot has notes on 32 topics), so the page-count prior could not be exercised by real notes pages in this bake-off; the perturbation scales `weight_hint` instead. DAA snapshots had no `subject.json`; the harness used the parent folder's.
 
+**Caveat on topic size.** In every blind snapshot the effort ("share of the syllabus") is effectively the topic count, because there are no page ranges, and marks ignores topic size. The bake-off therefore cannot show whether marks over-picks big topics once page sizes vary.
+
 ## Gain per course (points), blend/rankavg at the shipped k
+
+The per-course columns are in-sample at the shipped k; only the leave-one-course-out worst case (below) is out-of-sample for blend and rankavg.
 
 | method | CN | GAMAT301 | GYMAT301 | PCEOT501 |
 |---|---|---|---|---|

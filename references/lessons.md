@@ -135,7 +135,7 @@ Snapshot `DAA/predictor/blind_nov2026/`, paper `nov2026_actual.json`.
 3. **The 0.25 was chosen on one paper** (CN).
 4. **The backtest measured the wrong thing.** It scored the history model's order, not the order `FORECAST.md` published.
 
-**What changed:** families only from a `family` field or a split topic's parent; four selectable methods (`v13`, `blend`, `rankavg`, `marks`); a log-compressed prior; backtest and holdout score the published ranking and a held-out model paper no longer boosts itself; `evaluate.py` chooses the default on frozen real-paper tests.
+**What changed:** families only from a `family` field or a split topic's parent; four selectable methods (`v13`, `blend`, `rankavg`, `marks`); a notes prior of log1p(pages/median) capped at 2.5 (it widens the spread below the median); backtest and holdout score the published ranking and a held-out model paper no longer boosts itself; `evaluate.py` chooses the default on frozen real-paper tests.
 
 **Result:** `marks` (marks carried in past papers, model paper twice, never-asked topics by notes size) was chosen. Over four courses its worst course gained 18.8 points over random (v1.3: 18.6; blend and rankavg 14.4 out-of-sample), and its gain moved 0.4 points under perturbed notes weights and topic names (v1.3: 7.6). That figure is near zero by construction (`marks` ignores names and uses notes only for ties), so it is weak evidence. Two perturbations added afterwards, gain sd in points (v1.3 / blend / rankavg / marks): drop one past paper 1.30 / 1.40 / 1.10 / 1.36; 15% of tags moved within their module 2.35 / 3.51 / 3.10 / 3.49. On tag noise `marks` is the least stable, with blend. The worst-case margin is small (+18.8 against +18.6); what supports the default is that equal worst case, immunity to the name and page failures that motivated the change, and being above random on every entry. The DAA paper was not used to choose: on it `marks` gained +29.6 and +10.1 points over random, v1.3 +26.7 and -21.1.
 
@@ -143,4 +143,5 @@ Snapshot `DAA/predictor/blind_nov2026/`, paper `nov2026_actual.json`.
 - **Don't set a weight on one paper.** A parameter earns its place only by holding up leave-one-course-out across courses.
 - **Measure the ranking you publish,** not a component of it.
 - **Test inputs that change,** not only the inputs that landed well: perturb page counts and topic names and check the order stays put.
+- **Topic size is untested:** in every blind snapshot the effort ("share of the syllabus") is effectively the topic count (no page ranges) and `marks` ignores topic size, so this check cannot show whether `marks` over-picks big topics once page sizes vary.
 - **The frozen snapshots carry their notes prior as weight hints,** not page counts, so the page-count prior was not exercised by real notes in this check. Re-check when snapshots with real page ranges exist.

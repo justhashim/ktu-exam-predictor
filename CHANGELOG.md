@@ -20,7 +20,7 @@ The ranking now beats random on every real paper it was replayed on, and the bac
 - **The default ranking is `marks`.** On four courses (eight frozen forecasts) its worst course gains 18.8 points over random, against 18.6 for v1.3, and perturbing notes weights and topic names moves its gain by 0.4 points (v1.3: 7.6). That figure is near zero by construction: `marks` ignores names and uses notes only for ties. On the two report-only perturbations it is no steadier than v1.3: dropping one past paper moves the gain by 1.4 points (v1.3: 1.3) and moving 15% of tags by 3.5 (v1.3: 2.4, the least stable with blend). The case for `marks` is the equal worst case, immunity to the name and page-range failures, and being above random on every entry.
 - **`alpha_history` is read only by `v13`.** Every existing `subject.json` carries it, so honouring it elsewhere would have kept every course on the old method. `fetch.py` no longer writes it.
 - **Backtest and holdout score the configured method** (they used to score the history model alone). The history-only and notes-only curves stay for comparison. A held-out model paper no longer boosts its own topics.
-- **Notes prior** is `min(2.5, log(1 + pages / median))` for the new methods (v13 keeps the square root).
+- **Notes prior** is `log1p(pages / median)`, capped at 2.5, for the new methods (v13 keeps the square root). It widens the spread below the median compared with the square root; it does not compress it there.
 - **Topic families come only from a `family` field or a split topic's parent.** The "Name:" prefix rule is gone for the new methods (kept for `v13`), because clean names pulled weak pieces to the top (DAA: "Union by Rank", asked once, ranked 8th).
 
 ## [1.3.0] - 2026-11-28

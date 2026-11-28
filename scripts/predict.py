@@ -512,6 +512,8 @@ def notes_pages(meta):
 
 
 def notes_prior(topics, expected_topics, compress="sqrt"):
+    """Prior probability per topic from notes size. compress="log" is log1p(pages/median), capped at 2.5 (it widens
+    the spread below the median compared with the square root); "sqrt" is the v1.3 min(2.5, sqrt(pages/median))."""
     pages = {t: notes_pages(m) for t, m in topics.items()}
     pos = [v for v in pages.values() if v > 0]
     if not pos and not any(m.get("weight_hint") for m in topics.values()):
