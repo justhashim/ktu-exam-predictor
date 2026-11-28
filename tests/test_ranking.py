@@ -1,6 +1,6 @@
 """Ranking methods (blend, rank average, past-paper marks), the notes prior and method configuration.
 See docs/superpowers/specs/2026-11-29-robust-ranking-design.md."""
-import math, random, unittest
+import math, os, random, unittest
 
 import _util as U  # noqa: F401  (sets sys.path for scripts/)
 import predict
@@ -115,6 +115,31 @@ class TestMethods(unittest.TestCase):
         for m in predict.METHODS:
             adj = run(m, {"a": 0.3, "b": 0.3}, T, prior, {"a": 0.0, "b": 0.0})
             self.assertEqual(len(adj), 2)
+
+
+class TestResolveMethod(unittest.TestCase):
+    def test_alpha_ignored_without_v13(self):
+        m, o = predict.resolve_method({"alpha_history": 0.25})
+        self.assertEqual(m, predict.DEFAULT_METHOD)
+
+    def test_v13_reads_alpha(self):
+        m, o = predict.resolve_method({"rank_method": "v13", "alpha_history": 0.4})
+        self.assertEqual((m, o["alpha"], o["prior"], o["prefix_families"]), ("v13", 0.4, "sqrt", True))
+
+    def test_new_method_options(self):
+        m, o = predict.resolve_method({"rank_method": "marks", "alpha_history": 0.4, "rank_k": 5})
+        self.assertEqual((o["prefix_families"], o["prior"], o["k"]), (False, "log", 5))
+        self.assertEqual(predict.resolve_method({"rank_method": "blend"})[1]["k"], predict.DEFAULT_K)
+
+    def test_unknown_method_exits(self):
+        with self.assertRaises(SystemExit) as c:
+            predict.resolve_method({"rank_method": "magic"})
+        for m in predict.METHODS:
+            self.assertIn(m, str(c.exception))
+
+    def test_fetch_no_longer_writes_alpha(self):
+        src = open(os.path.join(os.path.dirname(U.__file__), "..", "scripts", "fetch.py"), encoding="utf-8").read()
+        self.assertNotIn('setdefault("alpha_history"', src)
 
 
 if __name__ == "__main__":
