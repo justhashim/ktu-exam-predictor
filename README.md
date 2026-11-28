@@ -194,7 +194,7 @@ flowchart LR
     X --> G[autotag: TF-IDF cosine<br/>question to topic]
     T --> G
     G --> S[split coarse topics<br/>by question clusters]
-    S --> P[predict: history x notes,<br/>module-balanced order]
+    S --> P[predict: past-paper marks,<br/>module-balanced order]
     P --> O[FORECAST.md + results.json]
 ```
 
