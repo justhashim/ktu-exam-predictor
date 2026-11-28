@@ -2,7 +2,7 @@
 name: ktu-exam-predictor
 description: Predict the important topics and likely questions for any KTU B.Tech exam from a course code or name (e.g. "PCCST502", "DAA", "machine learning", "microcontrollers"). One command downloads about 10 past papers (current course + older-scheme versions) and the ktunotes module notes, extracts and tags the questions, and writes a forecast checked against a real paper; then teach the result. Use this whenever the user mentions a KTU subject together with exams, PYQs or previous-year questions, important topics, "what will come", a study plan before an exam, a supplementary/supply exam, or exam prediction, even if they don't say "predict".
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # KTU exam predictor
@@ -101,7 +101,7 @@ Open `FORECAST.md`. It contains:
 **Read the warnings at the top of `FORECAST.md` first.** They say when:
 - there are too few usable papers
 - garbled papers were left out
-- the history model did no better than random on past papers
+- the ranking did no better than random on past papers
 - no question repeated
 
 When they appear, the ranking is weak: tell the student so and cover every module evenly.
@@ -115,17 +115,15 @@ When they appear, the ranking is weak: tell the student so and cover every modul
 
 ## 3. Improve it if there is time (optional, each fix helps)
 
-**What is accurate as-is.** The forecast was tested on four real papers (Nov 2026), scored on hand-matched questions and measured by the share of the syllabus studied. Each was scored two ways:
-- **lenient:** a question counts if its content is in a studied topic's notes
-- **strict:** only if a topic is named for it
+**What is accurate as-is.** The default ranking (past-paper marks; v1.4.0) was replayed on frozen forecasts of four real papers (Nov 2026: eight forecast versions), scored on hand-tagged questions and measured by the share of the syllabus studied. The numbers are the share of the paper's marks a student could answer after the top 40% / 60% of the syllabus, against the mean of 500 random topic orders:
+- **CN (PCCST501):** 77% / 95%, against 51% / 69%.
+- **PCEOT501:** 67% / 72% with automatic topics (random 40% / 57%) and 72% / 77% with topics from the syllabus (random 49% / 68%).
+- **GYMAT301 (maths):** 95% / 100%, against 48% / 68%; 92% / 100% with its own papers dropped.
+- **GAMAT301 (maths):** 85% / 90% to 85% / 95%, against 51% / 73%.
 
-The numbers below are lenient, with strict in brackets:
-- **CN (PCCST501), which has notes and a topic list:** studying the top 40% / 60% covered 85% / 95% (strict 65% / 83%) of marks, against 54% / 73% for random topic choice.
-- **PCEOT501, which had no notes and no papers of its own:** 67% / 90%, against 49% / 68%, with topics from the syllabus.
-- **GYMAT301 (maths), blind:** 72% / 93% (strict 67% / 88%), against 48% / 67%, after its own two past papers were transcribed. Fully automatic, with the papers dropped as garbled, it got 62% / 93%.
-- **GAMAT301 (maths), blind:** 90% / 95% (strict 77% / 90%), against 53% / 72%.
+Averaged over 30/40/50/60% of the syllabus, the gain over random was +15 to +41 points on every one of the eight versions; the **worst case is +15.5 points** (PCEOT501 from syllabus topics). Every method tried was above random on every course. The ranking method was chosen on these same four courses (with one setting held out per course in the choice), so the numbers are not a fresh test: treat them as a rough guide. These are lenient scores (a question counts if a topic you studied holds it); strict scores were not re-measured for 1.4.0. The same ranking on the DAA paper, which was not part of the choice, gained +30 and +10 points over random.
 
-That is four papers, so it's a rough guide. The fixes below still help, most of all transcribing the course's own papers when maths or scans garble their text. `FORECAST.md` warns when a module's ranking is too flat to trust.
+That is four courses, so it's a rough guide. The fixes below still help, most of all transcribing the course's own papers when maths or scans garble their text. `FORECAST.md` warns when a module's ranking is too flat to trust, and its backtest and holdout tables score the same ranking it shows.
 
 **What to fix, highest value first.** Re-run `python3 $S/ktu.py predict "<course>"` after any of these:
 1. **Scanned papers** (no questions), including the model paper:
@@ -142,7 +140,7 @@ That is four papers, so it's a rough guide. The fixes below still help, most of 
    - Add topics for scanned-notes modules from `notes/img/`.
    - Set `"model": true` for topics in the official model paper (`https://model.ktunotes.live/<code>`).
    - Questions tagged `OFF_SYLLABUS` were judged outside the current syllabus. Move any that belong to a real topic.
-   - Set `"family": "<name>"` on topics that belong together (e.g. the methods of one technique) so they are ranked and taught as one. Topics named "Recurrences: ..." and topics split from one parent are grouped already.
+   - Set `"family": "<name>"` on topics that belong together (e.g. the methods of one technique) so they are ranked and taught as one. Topics split from one parent are grouped already; names with a shared "Name:" prefix are not (v1.4.0 removed that rule).
 4. **Low-confidence tags:** fix `topics` on questions with a low `tag_score`.
 5. **Syllabus topics** (no notes): check `syllabus/MODULES.md` against the PDF. A module number in the table can land a few lines off, which puts a heading in the wrong module. Fix `module` in `topics.json`.
 
