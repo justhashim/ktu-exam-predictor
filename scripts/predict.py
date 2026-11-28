@@ -551,8 +551,8 @@ def topic_forecast(p_hist, topics, prior, alpha):
 
 
 METHODS = ("v13", "blend", "rankavg", "marks")
-DEFAULT_METHOD = "v13"     # placeholder until the bake-off (docs/superpowers/specs/2026-11-29-robust-ranking-results.md)
-DEFAULT_K = 3.0
+DEFAULT_METHOD = "marks"   # chosen by the bake-off: docs/superpowers/specs/2026-11-29-robust-ranking-results.md
+DEFAULT_K = 2.0            # k for blend/rankavg when selected: blend's best worst case in the bake-off (marks has no k)
 
 
 def resolve_method(cfg):

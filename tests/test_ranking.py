@@ -171,6 +171,8 @@ class TestResolveMethod(unittest.TestCase):
     def test_alpha_ignored_without_v13(self):
         m, o = predict.resolve_method({"alpha_history": 0.25})
         self.assertEqual(m, predict.DEFAULT_METHOD)
+        self.assertEqual(m, "marks")          # the bake-off's choice: an old subject.json must not keep the v1.3 blend
+        self.assertFalse(o["prefix_families"])
 
     def test_v13_reads_alpha(self):
         m, o = predict.resolve_method({"rank_method": "v13", "alpha_history": 0.4})
