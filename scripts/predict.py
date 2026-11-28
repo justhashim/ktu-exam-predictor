@@ -6,7 +6,7 @@ Usage
   python3 predict.py SUBJECT_DIR [--type regular|supplementary] [--label "Nov 2026"]
 
 SUBJECT_DIR holds (see README.md):
-  subject.json  code, name, old_codes, modules, pattern, alpha_history, course_boost, new_topic_questions
+  subject.json  code, name, old_codes, modules, pattern, rank_method, rank_k, (alpha_history: v13 only), course_boost, new_topic_questions
   topics.json   topic -> module, syllabus status, model-paper flag, notes pages ("M3:31-35")
   papers.json   every question of every past paper, tagged with topic keys; paper["course"] = course code
 Writes SUBJECT_DIR/results.json and SUBJECT_DIR/FORECAST.md. Papers with no questions or with "duplicate_of"
@@ -549,6 +549,19 @@ def topic_forecast(p_hist, topics, prior, alpha):
 
 
 METHODS = ("v13", "blend", "rankavg", "marks")
+DEFAULT_METHOD = "v13"     # placeholder until the bake-off (docs/superpowers/specs/2026-11-29-robust-ranking-results.md)
+DEFAULT_K = 3.0
+
+
+def resolve_method(cfg):
+    """(method, options) from subject.json. alpha_history is honoured only by the v13 method: every older
+    subject.json carries it, and honouring it elsewhere would keep every course on the old blend."""
+    method = cfg.get("rank_method", DEFAULT_METHOD)
+    if method not in METHODS:
+        sys.exit(f"rank_method must be one of {', '.join(METHODS)} (got {method!r})")
+    v13 = method == "v13"
+    return method, {"k": float(cfg.get("rank_k", DEFAULT_K)), "alpha": float(cfg.get("alpha_history", 0.25)) if v13 else 0.25,
+                    "prior": "sqrt" if v13 else "log", "prefix_families": v13}
 
 
 def history_weight(n_papers, k):

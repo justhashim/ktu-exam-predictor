@@ -1005,7 +1005,6 @@ def cmd_setup(query, n=10, extra_old=(), short=None, name=None, notes_from=(), s
         cfg.setdefault("modules", 4)
         cfg.setdefault("pattern", {"part_a": 8, "part_a_marks": 3, "part_b_marks": 9, "subq": 26})
         cfg.setdefault("_pattern_note", "assumed 2024-scheme pattern (8x3 + 4x9); verify with the model paper")
-    cfg.setdefault("alpha_history", 0.25)
     cfg.setdefault("course_boost", 3.0)
     cfg.setdefault("new_topic_questions", {})
     json.dump(cfg, open(sj, "w", encoding="utf-8"), indent=1)
