@@ -208,6 +208,66 @@ class TestPerturb(unittest.TestCase):
         self.assertTrue(all(0.5 <= h <= 1.5 for h in hints)); self.assertGreater(len(set(hints)), 1)
 
 
+class TestReportOnlyPerturbations(unittest.TestCase):
+    def snap(self, model_last=False):
+        build("p_x", "AA", 3, 20, n_papers=8)
+        D = os.path.join(STUDY, "p_x", "snap")
+        papers = json.load(open(os.path.join(D, "papers.json")))["papers"]
+        if model_last:
+            papers[-1]["model"] = True
+        topics = json.load(open(os.path.join(D, "topics.json")))["topics"]
+        return papers, topics
+
+    def test_drop_paper_deterministic_drops_exactly_one_non_model_paper(self):
+        papers, topics = self.snap(model_last=True)
+        a, b = json.loads(json.dumps(papers)), json.loads(json.dumps(papers))
+        evaluate.perturb_drop_paper(3)(a, topics); evaluate.perturb_drop_paper(3)(b, topics)
+        self.assertEqual(a, b)
+        self.assertEqual(len(a), len(papers) - 1)
+        self.assertTrue(a[-1].get("model"), "the model paper is never dropped")
+        dropped = {p["id"] for p in papers} - {p["id"] for p in a}
+        self.assertEqual(len(dropped), 1)
+        seen = set()
+        for sd in range(20):
+            c = json.loads(json.dumps(papers)); evaluate.perturb_drop_paper(sd)(c, topics)
+            seen |= {p["id"] for p in papers} - {p["id"] for p in c}
+        self.assertGreater(len(seen), 1); self.assertNotIn("P7", seen)
+
+    def test_tag_noise_deterministic_moves_15_percent_within_module(self):
+        papers, topics = self.snap()
+        a, b = json.loads(json.dumps(papers)), json.loads(json.dumps(papers))
+        evaluate.perturb_tags(4)(a, topics); evaluate.perturb_tags(4)(b, topics)
+        self.assertEqual(a, b)
+        c = json.loads(json.dumps(papers)); evaluate.perturb_tags(5)(c, topics)
+        self.assertNotEqual(a, c)
+        total = changed = 0
+        for p0, p1 in zip(papers, a):
+            for q0, q1 in zip(p0["questions"], p1["questions"]):
+                self.assertEqual(len(q0["topics"]), len(q1["topics"]))
+                self.assertEqual(len(set(q1["topics"])), len(q1["topics"]))
+                for t0, t1 in zip(q0["topics"], q1["topics"]):
+                    total += 1
+                    if t0 != t1:
+                        changed += 1
+                        self.assertEqual(topics[t0]["module"], topics[t1]["module"])
+        self.assertEqual(changed, round(0.15 * total))
+
+    def test_rank_snapshot_uses_mutated_papers_and_run_reports_both(self):
+        papers, topics = self.snap()
+        e = build("p_x", "AA", 3, 20, n_papers=8)
+        entries = evaluate.load_manifest(manifest([e], "px.json"), STUDY)[0]
+        base, _ = evaluate.rank_snapshot(entries[0]["snapshot"], "marks", None)
+        moved, _ = evaluate.rank_snapshot(entries[0]["snapshot"], "marks", None, mutate_papers=evaluate.perturb_tags(1))
+        self.assertNotEqual(base, moved)
+        r = evaluate.run(entries, k_grid=(1,), n_perturb=2, methods=("marks", "v13"))
+        for m in ("marks", "v13"):
+            for key in ("drop_paper", "tag_noise"):
+                self.assertIn("gain_sd", r["stability"][m][key])
+                self.assertIn(key, r["stability"][m]["per_entry"]["p_x"])
+        txt = evaluate.format_report(r, [])
+        self.assertIn("drop one past paper", txt); self.assertIn("tag noise", txt)
+
+
 class TestMissingSubject(unittest.TestCase):
     def test_snapshot_without_subject_json_uses_parent_folder_then_default(self):
         e = build("n_subj", "AA", 1, 20)
@@ -256,7 +316,7 @@ class TestRun(unittest.TestCase):
             self.assertIn(key, r)
         self.assertEqual(set(r["per_course"]["v13"]), {"AA", "BB", "CC"})
         self.assertIn(r["choice"]["method"], predict.METHODS)
-        self.assertEqual(set(r["stability"]["marks"]), {"gain_sd", "rank_shift", "per_entry"})
+        self.assertEqual(set(r["stability"]["marks"]), {"gain_sd", "rank_shift", "drop_paper", "tag_noise", "per_entry"})
         txt = evaluate.format_report(r, [])
         self.assertIn("not blind", evaluate.format_report(dict(r, not_blind={"x": {"v13": {"curve": {}, "gain": 1.0}}}), []))
         self.assertIn("worst", txt.lower())

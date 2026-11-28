@@ -115,13 +115,20 @@ def _matrices(papers, topics, qs):
     return keys, X, C
 
 
-def rank_snapshot(snapshot, method, k, mutate=None):
+def _rebuild_qs(papers):
+    return [{**q, "paper": pi, "pid": p["id"], "part": q["q"][0]} for pi, p in enumerate(papers) for q in p["questions"]]
+
+
+def rank_snapshot(snapshot, method, k, mutate=None, mutate_papers=None):
     """(order, topics): the snapshot re-ranked in memory with `method` from its subject.json, topics.json and
-    papers.json (the real paper is not among them). `mutate(topics)` may change the loaded topics first. Writes
-    nothing. v13 is always the fixed 0.25 blend, whatever alpha_history the snapshot carries."""
+    papers.json (the real paper is not among them). `mutate(topics)` may change the loaded topics first and
+    `mutate_papers(papers, topics)` the loaded papers (the questions are rebuilt from them). Writes nothing. v13 is always the fixed 0.25 blend, whatever alpha_history the snapshot carries."""
     cfg, papers, topics, qs = predict.load(_workdir(snapshot))
     if mutate:
         mutate(topics)
+    if mutate_papers:
+        mutate_papers(papers, topics)
+        qs = _rebuild_qs(papers)
     cfg = {key: v for key, v in cfg.items() if key not in ("rank_method", "rank_k", "alpha_history")}
     cfg["rank_method"] = method
     if method == "v13":
@@ -209,6 +216,39 @@ def perturb(seed):
     return mutate
 
 
+def perturb_drop_paper(seed):
+    """mutate_papers(papers, topics) for one stability trial: one random non-model past paper is removed from the
+    snapshot before ranking (nothing is dropped when there is no other paper to keep)."""
+    def mutate(papers, topics):
+        rng = random.Random(seed)
+        cand = [i for i, p in enumerate(papers) if not p.get("model")]
+        if len(papers) > 1 and cand:
+            del papers[rng.choice(cand)]
+    return mutate
+
+
+TAG_NOISE = 0.15
+
+
+def perturb_tags(seed, share=TAG_NOISE):
+    """mutate_papers(papers, topics) for one stability trial: `share` of all question tags are moved to another
+    topic of the same module (a tag whose module has no other free topic stays)."""
+    def mutate(papers, topics):
+        rng = random.Random(seed)
+        slots = [(q, i) for p in papers for q in p["questions"] for i in range(len(q.get("topics", [])))]
+        by_mod = {}
+        for k in sorted(topics):
+            by_mod.setdefault(topics[k].get("module"), []).append(k)
+        for q, i in rng.sample(slots, round(share * len(slots))):
+            t = q["topics"][i]
+            if t not in topics:
+                continue
+            free = [x for x in by_mod[topics[t].get("module")] if x != t and x not in q["topics"]]
+            if free:
+                q["topics"][i] = rng.choice(free)
+    return mutate
+
+
 def _rank_shift(a, b):
     pos = {t: i for i, t in enumerate(b)}
     return statistics.mean(abs(i - pos[t]) for i, t in enumerate(a))
@@ -270,16 +310,23 @@ def run(entries, methods=predict.METHODS, k_grid=K_GRID, n_perturb=N_PERTURB):
         per = {}
         for e in blind:
             base, _ = rank_snapshot(e["snapshot"], m, k)
+            rnd = _random_curve(e["snapshot"], e["paper"], e["tags"], SHARES, N_RANDOM)
+            topics, qs = _scoring_inputs(e["snapshot"], e["paper"], e["tags"])
             gains, shifts = [], []
             for s in range(n_perturb):
                 order, _ = rank_snapshot(e["snapshot"], m, k, perturb(s))
-                topics, qs = _scoring_inputs(e["snapshot"], e["paper"], e["tags"])
-                gains.append(gain(order, topics, qs, _random=_random_curve(e["snapshot"], e["paper"], e["tags"], SHARES, N_RANDOM))["gain"])
+                gains.append(gain(order, topics, qs, _random=rnd)["gain"])
                 shifts.append(_rank_shift(order, base))
             per[e["name"]] = {"gain_sd": statistics.pstdev(gains) if gains else 0.0,
                               "rank_shift": statistics.mean(shifts) if shifts else 0.0}
+            for key, fn in (("drop_paper", perturb_drop_paper), ("tag_noise", perturb_tags)):
+                gs = [gain(rank_snapshot(e["snapshot"], m, k, mutate_papers=fn(s))[0], topics, qs, _random=rnd)["gain"]
+                      for s in range(n_perturb)]
+                per[e["name"]][key] = {"gain_sd": statistics.pstdev(gs) if gs else 0.0}
         stability[m] = {"gain_sd": statistics.mean(v["gain_sd"] for v in per.values()) if per else 0.0,
                         "rank_shift": statistics.mean(v["rank_shift"] for v in per.values()) if per else 0.0,
+                        **{key: {"gain_sd": statistics.mean(v[key]["gain_sd"] for v in per.values()) if per else 0.0}
+                           for key in ("drop_paper", "tag_noise")},
                         "per_entry": per}
     not_blind = {}
     for e in entries:
@@ -318,9 +365,16 @@ def format_report(r, problems):
         L += ["", "Leave-one-course-out (k chosen on the other courses, gain on the held-out course):"]
         for m, by in r["loco"].items():
             L.append(f"  {m}: " + ", ".join(f"{c} k={v['k']:g} {v['gain']:+.1f}" for c, v in by.items()))
-    L += ["", "Stability under perturbed notes pages and topic-name prefixes (sd of gain in points / mean rank-position change):"]
+    L += ["", "Stability under perturbed notes pages and topic-name prefixes (sd of gain in points / mean rank-position change).",
+          "This is the perturbation the decision rule uses; marks ignores names and uses notes only for ties, so it is",
+          "insensitive to it by construction:"]
     for m, s in r["stability"].items():
         L.append(f"  {m}: {s['gain_sd']:.2f} / {s['rank_shift']:.2f}")
+    L += ["", "Stability, report only (not used in the choice), sd of gain in points:",
+          "  method: drop one past paper / tag noise (15% of tags moved within the module)"]
+    for m, s in r["stability"].items():
+        if "drop_paper" in s:
+            L.append(f"  {m}: {s['drop_paper']['gain_sd']:.2f} / {s['tag_noise']['gain_sd']:.2f}")
     if r["not_blind"]:
         L += ["", "NOT BLIND (seen while debugging; reported only, never used in the choice):"]
         for name, by in r["not_blind"].items():
