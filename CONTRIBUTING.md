@@ -25,7 +25,7 @@ If a rule blocks something you really need, change the rule in the test, and say
 
 ## Licence of contributions
 
-The project is under the [GNU AGPL v3](LICENSE). By opening a pull request, you agree that your contribution is licensed under the same terms.
+The project is under the [GNU AGPL v3](LICENSE). By opening a pull request, you agree that your contribution is licensed under the same terms, and that the author may also license it under other terms, including commercial ones. You keep the copyright in your contribution.
 
 ## Reporting a real exam
 
