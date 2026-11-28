@@ -197,6 +197,35 @@ class TestPerturb(unittest.TestCase):
             self.assertTrue(5 <= int(hi) - int(lo) + 1 <= 15)
 
 
+    def test_weight_hint_scaled_when_there_are_no_pages(self):
+        """Snapshots built from scanned notes carry weight_hint instead of pages: it is the notes prior's input."""
+        build("p_t", "AA", 3, 20)
+        a = self.topics()
+        for t in a.values():
+            t.pop("notes"); t["weight_hint"] = 1.0
+        evaluate.perturb(2)(a)
+        hints = [t["weight_hint"] for t in a.values()]
+        self.assertTrue(all(0.5 <= h <= 1.5 for h in hints)); self.assertGreater(len(set(hints)), 1)
+
+
+class TestMissingSubject(unittest.TestCase):
+    def test_snapshot_without_subject_json_uses_parent_folder_then_default(self):
+        e = build("n_subj", "AA", 1, 20)
+        snap = os.path.join(STUDY, "n_subj", "snap")
+        parent = os.path.join(STUDY, "n_subj")
+        shutil.move(os.path.join(snap, "subject.json"), os.path.join(parent, "subject.json"))
+        before = tree_state(STUDY)
+        entries, problems = evaluate.load_manifest(manifest([e]), STUDY)
+        self.assertEqual(problems, []); self.assertEqual(len(entries), 1)
+        order, _ = evaluate.rank_snapshot(entries[0]["snapshot"], "marks", 3)
+        self.assertEqual(len(order), 12)
+        os.remove(os.path.join(parent, "subject.json"))               # no config anywhere: a default one
+        entries, problems = evaluate.load_manifest(manifest([e]), STUDY)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(evaluate.rank_snapshot(entries[0]["snapshot"], "marks", 3)[0]), 12)
+        self.assertFalse(os.path.exists(os.path.join(snap, "subject.json")), "never written into the study folder")
+
+
 class TestRun(unittest.TestCase):
     def entries(self, extra=()):
         es = [build("r_aa", "AA", 1, 20, seed=1), build("r_bb", "BB", 20, 1, seed=2), build("r_cc", "CC", 20, 2, seed=3),
