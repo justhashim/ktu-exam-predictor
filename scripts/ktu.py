@@ -897,12 +897,16 @@ def main():
         rep = os.path.join(D, "pyq", "EXTRACTION.md")
         if r.returncode == 0 and os.path.exists(rep):
             print(open(rep, encoding="utf-8").read().split("\n", 4)[-1][:2500])
+        kept = os.path.exists(os.path.join(D, "topics.json"))
         print("== 3/5 topics:", draft_topics(D))
         n, low = autotag(D)
         for w in fit_warnings(D):
             print("WARNING:", w)
-        made = split_topics(D)
-        print(f"== 4/5 auto-tagged {n} questions ({low} low-confidence); split coarse topics into {made} subtopics")
+        # a topics.json from an earlier run holds the student's or agent's edits: splitting it again would
+        # re-tag hand-checked questions into new pieces (`ktu.py split` still does it on request)
+        made = 0 if kept else split_topics(D)
+        print(f"== 4/5 auto-tagged {n} questions ({low} low-confidence); "
+              + ("kept the existing topics (no split)" if kept else f"split coarse topics into {made} subtopics"))
         import predict                                  # noqa: E402
         print("\n== MATERIALS REPORT (tell the student this before the forecast)")
         print("\n".join(predict.materials_report(D)) + "\n")
