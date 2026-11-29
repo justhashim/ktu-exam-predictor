@@ -506,3 +506,33 @@ class AdminJunkTests(unittest.TestCase):
         mods = fetch.syllabus_modules(raw)
         self.assertEqual(list(mods), [1])
         self.assertNotIn("Home automation", " ".join(mods[1]))
+
+
+class NotesSetsTests(unittest.TestCase):
+    """ktunotes keeps several sets of notes (SET 1, SET 3) whose files can share a name."""
+
+    def test_same_name_in_two_sets_keeps_both_and_drops_identical_copies(self):
+        D = os.path.join(U.TMP, "notesets", "predictor")
+        shutil.rmtree(os.path.dirname(D), ignore_errors=True)
+        os.makedirs(D)
+        f = lambda n, i: {"type": "file", "name": n, "id": i}
+        items = [{"type": "folder", "name": "SET 1", "id": "fold1_xxxxx", "children": [f("C M1.pdf", "id_set1_m1_xx"), f("C M3.pdf", "id_set1_m3_xx")]},
+                 {"type": "folder", "name": "SET 3", "id": "fold3_xxxxx", "children": [f("C M1.pdf", "id_set3_m1_xx"), f("C M3.pdf", "id_set3_m3_xx")]}]
+        body = {"id_set1_m1_xx": b"%PDF one", "id_set3_m1_xx": b"%PDF one, longer and better",
+                "id_set1_m3_xx": b"%PDF three", "id_set3_m3_xx": b"%PDF three"}      # SET 3's M3 is a copy
+
+        def fake_download(fid, path):
+            open(path, "wb").write(body[fid])
+            return True
+        fetch.RECORDS.clear()
+        with mock.patch.object(fetch, "tree", return_value=items), mock.patch.object(fetch, "notes_root", return_value="R"), \
+                mock.patch.object(fetch, "download_drive", side_effect=fake_download), \
+                mock.patch.object(fetch, "to_text", return_value="text"), mock.patch.object(fetch, "outline", return_value=[]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                fetch.cmd_notes("PCXXT501", D, folder="SET")
+        pdfs = sorted(x for x in os.listdir(os.path.join(D, "notes")) if x.endswith(".pdf"))
+        self.assertEqual(pdfs, ["C M1.pdf", "C M3.pdf", "SET 3 C M1.pdf"])
+        names = sorted(r["name"] for r in fetch.RECORDS if r["kind"] == "notes")
+        self.assertEqual(names, ["C M1.pdf", "C M3.pdf", "SET 3 C M1.pdf"])
+        url = next(r["url"] for r in fetch.RECORDS if r["name"] == "SET 3 C M1.pdf")
+        self.assertEqual(url, "https://drive.google.com/file/d/id_set3_m1_xx/view")

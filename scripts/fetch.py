@@ -566,13 +566,20 @@ def cmd_notes(code, D, folder=None, prefix=""):
         pick = [(p, it) for p, it in typed if any("NOTES" in x.upper() for x in p)] or typed
     os.makedirs(os.path.join(D, "notes"), exist_ok=True)
     jobs = {}                                       # path -> (folder path, item, name); first of a duplicate name wins
+    renamed = set()                                 # paths renamed because another set used the same file name
     for p, it in pick:
         name = (prefix + " " if prefix else "") + safety.safe_name(it["name"])
         if prefix and not re.search(r"(?:^|[^A-Za-z])(?:M|MOD|MODULE)[\s_-]*0?[1-6](?!\d)", name, re.I):
             mm = re.search(r"(?i)\b(?:M|MOD|MODULE)[\s_-]*0?([1-6])\b", " ".join(p))   # module only in the folder name
             if mm:
                 name = f"{prefix} M{mm.group(1)} " + name[len(prefix) + 1:]
-        jobs.setdefault(safety.safe_join(os.path.join(D, "notes"), name), (p, it, name))
+        path = safety.safe_join(os.path.join(D, "notes"), name)
+        if path in jobs and jobs[path][1].get("id") != it.get("id") and p:
+            # another set of notes ("SET 1", "SET 3") reusing a file name: keep both, the later one under its folder
+            name = safety.safe_name(p[0]) + " " + name
+            path = safety.safe_join(os.path.join(D, "notes"), name)
+            renamed.add(path)
+        jobs.setdefault(path, (p, it, name))
 
     def get_notes(job):
         path, (p, it, name) = job
@@ -583,16 +590,46 @@ def cmd_notes(code, D, folder=None, prefix=""):
         return rec
     with ThreadPoolExecutor(WORKERS) as ex:
         done = list(ex.map(get_notes, jobs.items()))
-    outl = []
+    outl, seen = [], {}
     for (path, (p, it, name)), rec in zip(jobs.items(), done):
         print("->", "/".join(p), "/", it["name"])
         print("  ", tries_note(rec))
         if not rec["downloaded"]:
             continue
+        digest = file_digest(path)
+        if path in renamed and digest in seen:     # another set's copy of a file already kept: count it once
+            print("   same file as", seen[digest], "- not kept")
+            drop_notes_copy(path, D)
+            if rec in RECORDS:
+                RECORDS.remove(rec)
+            continue
+        seen[digest] = name
         outl += [f"===== {name}"] + outline(path)
     ol = os.path.join(D, "notes", "OUTLINE.txt")
     open(ol, "a" if prefix else "w", encoding="utf-8").write("\n".join(outl) + "\n")
     print("outline written to", os.path.join(D, "notes", "OUTLINE.txt"))
+
+
+def file_digest(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def drop_notes_copy(path, D):
+    """Remove a duplicate notes PDF with its text file and page images (all inside D/notes)."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    for f in (path, os.path.splitext(path)[0] + ".txt"):
+        if os.path.exists(f):
+            os.remove(f)
+    img = os.path.join(D, "notes", "img")
+    if os.path.isdir(img):
+        for f in os.listdir(img):
+            if f.startswith(stem + "-") and f.lower().endswith((".jpg", ".png")):
+                os.remove(os.path.join(img, f))
 
 
 # ------------------------------------------------------------------ past papers (pyq.ktunotes.live static index)
