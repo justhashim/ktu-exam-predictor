@@ -552,10 +552,14 @@ ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6}
 
 def notes_file_module(name):
     """The module a notes file is for, from its file name: 1-6 for "M1", "MOD 3", "Module 1", "module1" or a Roman
-    numeral after MODULE/MOD ("Module IV"); "all" for a name covering several modules ("M1-M4", "M1 & M2", "Module 1
-    and 2", "All modules"); None when the name says nothing."""
+    numeral after MODULE/MOD ("Module IV"); "all" for a name covering several modules; None when it says nothing.
+    A range is "Mn-k" (also "to", "&", "+", ",", "and", or "Mn-Mk") with k greater than n, both 1-6: "M1-M4", "M1-4",
+    "Module 1 and 2", "M1-2" (modules 1 and 2) and "All modules". A part number after the module is not a range:
+    "M2-1" and "M2-2 notes" are module 2 (k <= n); "M1-2" is read as a range, since a file for modules 1 and 2 is
+    the likelier name and an all-modules file is matched by its page headings anyway."""
     s = re.sub(r"(?i)\.(?:pdf|txt)$", "", name)
-    if re.search(rf"(?i)(?:^|[^A-Za-z]){_MOD_WORD}[\s_.]*0?[1-6]\s*(?:-|\u2013|to\b|&|\+|,|and\b)\s*(?:{_MOD_WORD})?[\s_.]*0?[1-6](?!\d)", s) \
+    r = re.search(rf"(?i)(?:^|[^A-Za-z]){_MOD_WORD}[\s_.]*0?([1-6])\s*(?:-|\u2013|to\b|&|\+|,|and\b)\s*(?:{_MOD_WORD})?[\s_.]*0?([1-6])(?!\d)", s)
+    if (r and int(r.group(2)) > int(r.group(1))) \
             or re.search(r"(?i)\ball[\s_-]+modules?\b|\bmodules?[\s_-]+all\b|\bcomplete[\s_-]+(?:notes|syllabus)\b", s):
         return "all"
     m = re.search(rf"(?i)(?:^|[^A-Za-z]){_MOD_WORD}[\s_-]*0?([1-6])(?!\d)", s)
@@ -563,6 +567,22 @@ def notes_file_module(name):
         return int(m.group(1))
     m = re.search(r"(?i)(?:^|[^A-Za-z])(?:MODULE|MOD)[\s_.-]*(VI|IV|V|I{1,3})(?![A-Za-z])", s)
     return ROMAN[m.group(1).upper()] if m else None
+
+
+def fit_name(name):
+    """A file name of at most 150 characters (what safe_name keeps) that still ends in its extension."""
+    if len(name) <= 150:
+        return name
+    root, ext = os.path.splitext(name)
+    return root[:150 - len(ext)].rstrip(" .") + ext
+
+
+def pdf_name(raw, prefix=""):
+    """safe_name of a Drive file name, prefixed, truncated to 150 characters without losing ".pdf"."""
+    s = safety.safe_name(raw)
+    if str(raw).lower().endswith(".pdf") and not s.lower().endswith(".pdf"):
+        s = s[:146].rstrip(" .") + ".pdf"       # safe_name cut the extension off a very long name
+    return fit_name((prefix + " " if prefix else "") + s)
 
 
 def cmd_notes(code, D, folder=None, prefix=""):
@@ -584,39 +604,51 @@ def cmd_notes(code, D, folder=None, prefix=""):
         typed = [(p, it) for p, it in pick if not any(s in x.upper() for x in p for s in skip)]
         pick = [(p, it) for p, it in typed if any("NOTES" in x.upper() for x in p)] or typed
     os.makedirs(os.path.join(D, "notes"), exist_ok=True)
-    jobs = {}                                       # path -> (folder path, item, name); first of a duplicate name wins
-    renamed = set()                                 # paths renamed because another set used the same file name
+    jobs = {}                                       # normcased path -> (path, folder path, item, name); first of a name wins
+    renamed = set()                                 # normcased paths renamed because another set used the same file name
+    nd = os.path.join(D, "notes")
     for p, it in pick:
-        name = (prefix + " " if prefix else "") + safety.safe_name(it["name"])
+        name = pdf_name(it["name"], prefix)
         if prefix and notes_file_module(name) is None:
             mm = re.search(r"(?i)\b(?:M|MOD|MODULE)[\s_-]*0?([1-6])\b", " ".join(p))   # module only in the folder name
             if mm:
-                name = f"{prefix} M{mm.group(1)} " + name[len(prefix) + 1:]
-        path = safety.safe_join(os.path.join(D, "notes"), name)
-        if path in jobs and jobs[path][1].get("id") != it.get("id") and p:
-            # another set of notes ("SET 1", "SET 3") reusing a file name: keep both, the later one under its folder
-            name = safety.safe_name(p[0]) + " " + name
-            path = safety.safe_join(os.path.join(D, "notes"), name)
-            renamed.add(path)
-        jobs.setdefault(path, (p, it, name))
+                name = fit_name(f"{prefix} M{mm.group(1)} " + name[len(prefix) + 1:])
+        path = safety.safe_join(nd, name)
+        key = os.path.normcase(path)
+        if key in jobs and jobs[key][2].get("id") != it.get("id") and p:
+            # another set of notes ("SET 1", "SET 3") reusing a file name: keep both, the later one under its set folder
+            # (the immediate parent: NOTES/SET 2/x.pdf becomes "SET 2 x.pdf"); on a clash again, more parents are added
+            base = name
+            for n in range(1, len(p) + 1):
+                name = fit_name(" ".join(safety.safe_name(x) for x in p[-n:]) + " " + base)
+                path = safety.safe_join(nd, name)
+                key = os.path.normcase(path)
+                if key not in jobs or jobs[key][2].get("id") == it.get("id"):
+                    break
+            else:
+                name = fit_name(f"{os.path.splitext(name)[0]} ({len(jobs)}).pdf")      # same folder names all the way up
+                path = safety.safe_join(nd, name)
+                key = os.path.normcase(path)
+            renamed.add(key)
+        jobs.setdefault(key, (path, p, it, name))
 
     def get_notes(job):
-        path, (p, it, name) = job
+        path, p, it, name = job
         fid = str(it.get("id") or "")
         link = {"url": f"https://drive.google.com/file/d/{fid}/view"} if re.fullmatch(r"[A-Za-z0-9_-]{10,}", fid) else {}
         rec = fetch_pdf(path, lambda q: download_drive(it["id"], q), "notes", name, os.path.join(D, "notes", "img"),
                         course=prefix or code, **link)
         return rec
     with ThreadPoolExecutor(WORKERS) as ex:
-        done = list(ex.map(get_notes, jobs.items()))
+        done = list(ex.map(get_notes, jobs.values()))
     outl, seen = [], {}
-    for (path, (p, it, name)), rec in zip(jobs.items(), done):
+    for (path, p, it, name), rec in zip(jobs.values(), done):
         print("->", "/".join(p), "/", it["name"])
         print("  ", tries_note(rec))
         if not rec["downloaded"]:
             continue
         digest = file_digest(path)
-        if path in renamed and digest in seen:     # another set's copy of a file already kept: count it once
+        if os.path.normcase(path) in renamed and digest in seen:     # another set's copy of a file already kept: count it once
             print("   same file as", seen[digest], "- not kept")
             drop_notes_copy(path, D)
             if rec in RECORDS:
@@ -647,7 +679,8 @@ def drop_notes_copy(path, D):
     img = os.path.join(D, "notes", "img")
     if os.path.isdir(img):
         for f in os.listdir(img):
-            if f.startswith(stem + "-") and f.lower().endswith((".jpg", ".png")):
+            m = re.fullmatch(re.escape(stem) + r"-\d+\.(?:jpg|png)", f, re.I)       # render_pages' names: <stem>-<n>.jpg
+            if m:                                                                   # not another file's "<stem>-extra" images
                 os.remove(os.path.join(img, f))
 
 
