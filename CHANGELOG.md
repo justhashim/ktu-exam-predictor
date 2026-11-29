@@ -7,7 +7,9 @@ All notable changes to the KTU exam predictor skill. The format follows Keep a C
 
 When you release, bump `metadata.version` in `SKILL.md` to match the newest heading here; a test checks the two agree.
 
-## [Unreleased]
+## [1.6.0] - 2026-11-29
+
+Every topic now says where to read it, from the best notes ktunotes has for its module. Built from PBCST504, whose fuller SET 3 notes were being skipped and whose hand-built topics had no page numbers.
 
 ### Added
 - **The best notes file per module.** ktunotes often has several sets per module (SET 1, SET 2, SET 3) of different quality. `ktu.py pages` and `prepare` now rank them, per module, in `notes/NOTES_RANKING.json`: score = 0.8 x the share of the module's syllabus items the file covers (a page matches an item by tf-idf cosine; with no syllabus, its topic names; with neither, text size) + 0.2 x usable text pages (60 = full), halved for files named problem, question, qp, pyq, solution, answer or model paper. Syllabus and contents pages count for nothing. The winner gets `"best_for_module": true` in the `materials.json` notes records, and the materials report and `FORECAST.md` gain a line per module ("Best notes for Module 1: SET 3 PBCST504 MC M1 (64 pages; covers 4 of 10 syllabus items)").
@@ -133,6 +135,7 @@ First tagged release.
 - `status`, `predict` and `autotag` subcommands for iterating, and `score.py` for blind scoring after the real exam.
 - Measured on four real Nov 2026 papers: studying the top 40% / 60% of topics covered 67–90% / 90–95% of marks (lenient), against 48–54% / 67–73% for random topic choice.
 
+[1.6.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.3.0...v1.4.0
