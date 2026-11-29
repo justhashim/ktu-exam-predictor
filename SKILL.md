@@ -45,6 +45,7 @@ It uses every source it can find, together: the **syllabus**, the **notes**, the
    - plus syllabus items that no topic covers; matched items also sharpen tagging
    - for modules with no list and no notes, one topic per syllabus item
    - plus an "off-syllabus" bucket for old-course questions that match nothing
+   - then page refs: every topic without `notes` pages (also on a hand-built `topics.json`) gets them from the notes text, taken from the module's best notes file; the files are ranked per module in `notes/NOTES_RANKING.json` and the winner is named in the materials report. `python3 $S/ktu.py pages "<subject>"` does just this step, and never changes a topic that already has page refs
 6. Checks each older course against the syllabus. A similar name can hide a different course (CST307, an 8085/8086 course, behind PBCST504, an ARM course). When most of its questions don't fit, it prints `WARNING: ... looks like a different course`.
 7. Auto-tags questions to topics, and splits topics that are too coarse into subtopics built from groups of similar past questions. Topics the model paper asks get the model-paper boost.
 8. Prints `== MATERIALS REPORT`: what was found, downloaded (with retries), read and used, and why each paper left out was skipped. Every file tried is recorded in `materials.json`.
@@ -138,6 +139,7 @@ That is four courses, so it's a rough guide. The fixes below still help, most of
    - The check uses the KTU pattern. 2019 scheme: 10 × 3 marks, plus 14-mark Part B questions. 2024 scheme: 8 × 3 marks, plus 9-mark questions.
 3. **Topics:**
    - Merge or rename odd notes-section topics in `topics.json`.
+   - After editing `topics.json` by hand, run `python3 $S/ktu.py pages "<subject>"` so the new topics get notes pages (and the notes prior sees them); topics that keep `"notes": []` are not in the notes.
    - Add topics for scanned-notes modules from `notes/img/`.
    - Set `"model": true` for topics in the official model paper (`https://model.ktunotes.live/<code>`).
    - Questions tagged `OFF_SYLLABUS` were judged outside the current syllabus. Move any that belong to a real topic.

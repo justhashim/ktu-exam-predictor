@@ -302,6 +302,7 @@ python3 $S/ktu.py prepare "DAA" --label "Nov 2026"      # all stages, about a mi
 python3 $S/ktu.py status  "DAA"                         # materials used, weak spots, warnings
 python3 $S/ktu.py predict "DAA" --type supplementary    # re-run after edits
 python3 $S/ktu.py topics|autotag|split "DAA"            # single stages (--redo / --all)
+python3 $S/ktu.py pages "DAA"                         # rank notes per module, add page refs to topics without them
 
 python3 $S/ktu.py prepare PCEOT501 --name "Microcontrollers and Embedded Systems"   # code not in the catalogue
 python3 $S/ktu.py prepare PCEOT501 --notes-from PBECT404                             # borrow a similar course's notes
@@ -328,6 +329,7 @@ The code needs Python 3.8+ and the standard library only. Optional: `pdftotext`/
 └── predictor/
     ├── subject.json     code, predecessors, skip_old, exam pattern, rank_method, course_boost
     ├── topics.json      key -> {name, module, source, notes pages, weight_hint, model, syllabus_items, family, covers}
+    ├── notes/NOTES_RANKING.json   notes files per module, best first, with scores (ktu.py pages / prepare)
     ├── papers.json      papers[] -> {id, label, type, course, scheme, model, questions[]}
     │                    question: {q: "A1" | "B11a", marks, topics: [keys], text}
     ├── materials.json   every file prepare tried: downloaded or not, tries, text or scan, why it failed

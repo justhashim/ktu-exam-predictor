@@ -546,6 +546,25 @@ def siblings(code, name, limit=4):
     return [f"{cd} {nm} ({br})" for s, cd, nm, br in sorted(out, reverse=True)[:limit]]
 
 
+_MOD_WORD = r"(?:MODULES?|MOD|M)"
+ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6}
+
+
+def notes_file_module(name):
+    """The module a notes file is for, from its file name: 1-6 for "M1", "MOD 3", "Module 1", "module1" or a Roman
+    numeral after MODULE/MOD ("Module IV"); "all" for a name covering several modules ("M1-M4", "M1 & M2", "Module 1
+    and 2", "All modules"); None when the name says nothing."""
+    s = re.sub(r"(?i)\.(?:pdf|txt)$", "", name)
+    if re.search(rf"(?i)(?:^|[^A-Za-z]){_MOD_WORD}[\s_.]*0?[1-6]\s*(?:-|\u2013|to\b|&|\+|,|and\b)\s*(?:{_MOD_WORD})?[\s_.]*0?[1-6](?!\d)", s) \
+            or re.search(r"(?i)\ball[\s_-]+modules?\b|\bmodules?[\s_-]+all\b|\bcomplete[\s_-]+(?:notes|syllabus)\b", s):
+        return "all"
+    m = re.search(rf"(?i)(?:^|[^A-Za-z]){_MOD_WORD}[\s_-]*0?([1-6])(?!\d)", s)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"(?i)(?:^|[^A-Za-z])(?:MODULE|MOD)[\s_.-]*(VI|IV|V|I{1,3})(?![A-Za-z])", s)
+    return ROMAN[m.group(1).upper()] if m else None
+
+
 def cmd_notes(code, D, folder=None, prefix=""):
     items = tree(notes_root(code))
     show(items)
@@ -569,7 +588,7 @@ def cmd_notes(code, D, folder=None, prefix=""):
     renamed = set()                                 # paths renamed because another set used the same file name
     for p, it in pick:
         name = (prefix + " " if prefix else "") + safety.safe_name(it["name"])
-        if prefix and not re.search(r"(?:^|[^A-Za-z])(?:M|MOD|MODULE)[\s_-]*0?[1-6](?!\d)", name, re.I):
+        if prefix and notes_file_module(name) is None:
             mm = re.search(r"(?i)\b(?:M|MOD|MODULE)[\s_-]*0?([1-6])\b", " ".join(p))   # module only in the folder name
             if mm:
                 name = f"{prefix} M{mm.group(1)} " + name[len(prefix) + 1:]
