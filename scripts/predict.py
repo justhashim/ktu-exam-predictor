@@ -131,22 +131,30 @@ def used_in_forecast(p):
 
 def best_notes_lines(D):
     """One line per module naming its best notes file, from notes/NOTES_RANKING.json (written by `ktu.py pages` and
-    `prepare`): "- Best notes for Module 1: SET 3 PBCST504 MC M1 (63 pages; covers 11 of 12 syllabus items)"."""
+    `prepare`): "- Best notes for Module 1: SET 3 PBCST504 MC M1 (63 pages; covers 7 of 10 syllabus items)".
+    A module whose notes are scans (a text file covering under half of it, or none, next to a scan twice as long)
+    names no winner: "- Module 3: notes are scanned (M3 DAA, 60 pages); text notes cover 5 of 14 items"."""
     rj = os.path.join(D, "notes", "NOTES_RANKING.json")
     try:
         mods = json.load(open(rj, encoding="utf-8")).get("modules", {})
     except (OSError, ValueError):
         return []
+    clean = lambda f: re.sub(r"(?i)[\s_-]*ktunotes(?:\.live)?\s*$", "", str(f)).strip()
     L = []
     for m in sorted(mods, key=lambda x: int(x) if str(x).isdigit() else 99):
         r = mods[m]
-        if not isinstance(r, dict) or not r.get("files"):
+        if not isinstance(r, dict):
             continue
-        e = r["files"][0]
-        name = re.sub(r"(?i)[\s_-]*ktunotes(?:\.live)?\s*$", "", str(e.get("file", ""))).strip()
         what = {"syllabus": "syllabus items", "topics": "topics"}.get(r.get("basis"))
-        cover = f"; covers {e.get('covered')} of {r.get('items')} {what}" if what and r.get("items") else ""
-        L.append(f"- Best notes for Module {m}: {name} ({e.get('pages')} pages{cover})")
+        e = r["files"][0] if r.get("files") else None
+        if r.get("scan_larger") and r.get("scans"):
+            big = max(r["scans"], key=lambda x: x.get("pages", 0))
+            text = (f"text notes cover {e.get('covered')} of {r.get('items')} {what}" if e and what and r.get("items")
+                    else f"text notes: {clean(e['file'])}, {e.get('pages')} pages" if e else "no text notes")
+            L.append(f"- Module {m}: notes are scanned ({clean(big['file'])}, {big.get('pages')} pages); {text}")
+        elif e:
+            cover = f"; covers {e.get('covered')} of {r.get('items')} {what}" if what and r.get("items") else ""
+            L.append(f"- Best notes for Module {m}: {clean(e.get('file'))} ({e.get('pages')} pages{cover})")
     return L
 
 
@@ -526,7 +534,11 @@ def history_probs(X, C, types, k, ttype, keys):
 
 
 def notes_pages(meta):
+    """Study size of a topic in notes pages, from its own refs. Refs that `ktu.py pages` filled in ("pages_auto") are
+    for reading only: they must not move the forecast, so a topic with them counts as one with no refs."""
     n = 0
+    if meta.get("pages_auto"):
+        return 0
     for r in meta.get("notes", []):
         a, _, b = r.split(":")[1].partition("-")
         n += int(b or a) - int(a) + 1

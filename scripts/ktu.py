@@ -117,19 +117,62 @@ RANK_WORDS_SIM = 0.15      # ... or this, when the page also holds every word of
 RANK_SIZE_PAGES = 60       # a file this long gets the full text-size score
 RANK_COVER_W, RANK_SIZE_W = 0.8, 0.2
 RANK_PENALTY = 0.5         # problem / question-bank / solution files are not study notes
+RANK_WEAK = 0.5            # a best text file covering less than this share of a module is weak ...
+RANK_SCAN_TIMES = 2        # ... and a scan this many times longer than it is the module's real notes
 NOT_NOTES = re.compile(r"(?i)problem|question|(?<![a-z])(?:qp|pyq|qa|q\s*&\s*a)(?![a-z])|solution|answer|model[\s_-]*paper")
+FRONT_MATTER = re.compile(r"(?im)\bsyllabus\b|^\W*(?:table\s+of\s+)?(?:contents?|index)\W*$")
 RANKING_FILE = "NOTES_RANKING.json"
-PAGE_SIM = 0.10            # a notes page this similar to a topic is about it
-PAGE_KEEP = 0.6            # ... and within this share of the topic's best page
+PAGE_SIM = 0.12            # a notes page this similar to a topic is about it ...
+NAME_SHARE = 0.34          # ... if it also holds this share of the topic name's words (rounded up) ...
+NAME_HITS = 2              # ... and mentions them at least this often, so one passing mention is not a match
+PAGE_KEEP = 0.6            # within this share of the topic's best page
 RANGE_KEEP = 0.5           # a range after the first needs this share of the best range's similarity (no stray pages)
 PAGES_MAX = 12             # most pages one topic points at
 RANGES_MAX = 3
 RANGE_GAP = 1              # pages between two hits that still merge into one range
 
 
+def is_front_matter(pg):
+    """A syllabus or contents/index page: its first 300 characters say so. It lists every topic of the module without
+    teaching any, so it counts for no coverage and is never a page ref."""
+    return bool(FRONT_MATTER.search(pg[:300]))
+
+
+def valid_topic(t):
+    """A topic page refs can be computed for: a dict with a name and an integer module above 0 (not OFF_SYLLABUS)."""
+    return (isinstance(t, dict) and isinstance(t.get("name"), str) and t["name"].strip() != ""
+            and isinstance(t.get("module"), int) and not isinstance(t["module"], bool) and t["module"] > 0)
+
+
+def real_notes(t):
+    """The notes pages that size a topic: its own refs, not the display refs `pages` filled in (pages_auto)."""
+    return [] if t.get("pages_auto") else t.get("notes", [])
+
+
 def module_pages(pages, m):
-    """Notes pages of module m; pages of a file whose module is unknown (None) count for every module."""
-    return [p for p in pages if p[2] == m or p[2] is None]
+    """Usable notes pages of module m (no syllabus or contents pages); pages of a file whose module is unknown
+    (None) count for every module."""
+    return [p for p in pages if (p[2] == m or p[2] is None) and not is_front_matter(p[3])]
+
+
+def scanned_notes(D):
+    """{module: [(file, pages)]} for notes files of one module that are scans (under 300 bytes of text a page, the
+    rule fetch.to_text uses). Pages are counted from the text file's form feeds or the page images, whichever is more."""
+    nd = os.path.join(D, "notes")
+    out = {}
+    for f in sorted(os.listdir(nd)) if os.path.isdir(nd) else []:
+        fm = fetch.notes_file_module(f)
+        if not f.endswith(".txt") or f == "OUTLINE.txt" or not isinstance(fm, int):
+            continue
+        raw = open(os.path.join(nd, f), errors="replace", encoding="utf-8").read()
+        npg = max(1, raw.count("\f"))
+        if len(raw.encode("utf-8")) / npg >= 300:
+            continue
+        img = os.path.join(nd, "img")
+        shots = sum(1 for x in os.listdir(img) if re.fullmatch(re.escape(f[:-4]) + r"-\d+\.(?:jpg|png)", x)) \
+            if os.path.isdir(img) else 0
+        out.setdefault(fm, []).append((f[:-4], max(npg, shots)))
+    return out
 
 
 def _items_for(D, m, topics=None):
@@ -137,29 +180,33 @@ def _items_for(D, m, topics=None):
     syl = [(it + " " + h).strip() for mm, it, h in syllabus_topics(D) if mm == m]
     if syl:
         return "syllabus", syl
-    names = [t["name"] for t in (topics or {}).values() if t.get("module") == m and t.get("name")]
+    names = [t["name"] for t in (topics or {}).values() if valid_topic(t) and t["module"] == m]
     return ("topics", names) if names else ("size", [])
 
 
 def rank_notes(D, topics=None, write=True):
     """Rank the notes files of every module by how well they cover it:
-    score = (0.8 x coverage + 0.2 x text size) x 0.5 if the name says problems/question bank/solutions.
-    coverage: the share of the module's syllabus items (else its topic names) the file covers, where an item is
-    covered if one page of the file has a tf-idf cosine to it of at least 0.25 (the idf is taken over the module's
-    pages of every file, so words all the sets share count for little), or of at least 0.15 with every word of the
-    item on that page (a lower bar for an item the page spells out in full). The thresholds were set on PBCST504,
-    whose three sets of module 1 cover 3, 5 and 7 of its 10 items; at 0.12 every set covered everything and the
-    ranking said nothing. size: usable text
-    pages of the module in the file / 60, at most 1 (scans have no text and add nothing). With neither syllabus nor
-    topics the score is the size term alone.
-    Returns {"modules": {"1": {"basis": ..., "items": n, "files": [{file, score, coverage, covered, pages,
-    penalised}]}}} and writes it to notes/NOTES_RANKING.json; the winner of each module is also flagged
-    "best_for_module" in materials.json."""
+    score = (0.8 x coverage + 0.2 x text size) x 0.5 if the name says problems/question bank/solutions/answers/
+    model paper.
+    coverage: the share of the module's syllabus items (else its topic names) the file covers. An item is covered if
+    one page of the file has a tf-idf cosine to it of at least 0.25 (the idf is taken over the module's pages of
+    every file, so words all the sets share count for little), or of at least 0.15 with every word of the item on
+    that page (a lower bar for an item the page spells out in full). The thresholds were set on PBCST504, whose
+    three sets of module 1 cover 3, 5 and 7 of its 10 items; at 0.12 every set covered everything and the ranking
+    said nothing. Syllabus and contents pages count for nothing. size: usable text pages of the module in the
+    file / 60, at most 1. With neither syllabus nor topics the score is the size term alone.
+    Scans: a module whose notes are scans (no text) has no text winner, and a module whose best text file covers
+    under half of it while a scan of that module is 2x longer is marked "scan_larger": the real notes are the scan,
+    so the module's text winner is not flagged best_for_module and the report says so.
+    Returns {"modules": {"1": {"basis", "items", "files": [{file, score, coverage, covered, pages, penalised}],
+    "scans": [{file, pages}], "scan_larger"}}}, written to notes/NOTES_RANKING.json; the winner of each module is also
+    flagged "best_for_module" in materials.json."""
     pages = notes_pages(D)
     if topics is None:
         tj = os.path.join(D, "topics.json")
         topics = json.load(open(tj, encoding="utf-8")).get("topics", {}) if os.path.exists(tj) else {}
-    mods = sorted({p[2] for p in pages if p[2]})
+    scans = scanned_notes(D)
+    mods = sorted({p[2] for p in pages if p[2]} | set(scans))
     out = {}
     for m in mods:
         mp = module_pages(pages, m)
@@ -185,10 +232,19 @@ def rank_notes(D, topics=None, write=True):
             entries.append({"file": f, "score": round(score, 3), "coverage": None if cov is None else round(cov, 3),
                             "covered": covered, "pages": len(idx), "penalised": bad})
         entries.sort(key=lambda e: (-e["score"], -e["pages"], e["file"]))
-        out[str(m)] = {"basis": basis, "items": len(items), "files": entries}
+        rec = {"basis": basis, "items": len(items), "files": entries}
+        if scans.get(m):
+            rec["scans"] = [{"file": f, "pages": n} for f, n in scans[m]]
+            big = max(n for _, n in scans[m])
+            top = entries[0] if entries else None
+            rec["scan_larger"] = top is None or (
+                (top["coverage"] is None or top["coverage"] < RANK_WEAK) and big >= RANK_SCAN_TIMES * top["pages"])
+        out[str(m)] = rec
     ranking = {"_note": "Notes files per module, best first. score = (0.8 x share of the module's syllabus items "
-                        "(basis: syllabus, else topics) the file covers + 0.2 x text pages/60) x 0.5 for problem or "
-                        "question-bank files. Written by ktu.py pages / prepare; safe to delete.", "modules": out}
+                        "(basis: syllabus, else topics) the file covers + 0.2 x text pages/60) x 0.5 for problem, "
+                        "question-bank, solution, answer or model-paper files. scan_larger: the module's notes are "
+                        "scans, so no text file is flagged best. Written by ktu.py pages / prepare; safe to delete.",
+               "modules": out}
     if write and os.path.isdir(os.path.join(D, "notes")):
         json.dump(ranking, open(os.path.join(D, "notes", RANKING_FILE), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
         mark_best(D, ranking)
@@ -197,18 +253,20 @@ def rank_notes(D, topics=None, write=True):
 
 def mark_best(D, ranking):
     """Flag the winning file of each module in materials.json's notes records ("best_for_module": true, with the
-    modules in "best_modules"); every other notes record gets false."""
+    modules in "best_modules"); every other notes record gets false. A module whose notes are scans (scan_larger)
+    has no winner: a weak text file is never flagged over a much longer scan."""
     mj = os.path.join(D, "materials.json")
     if not os.path.exists(mj):
         return
     man = json.load(open(mj, encoding="utf-8"))
     best = {}
     for m, r in ranking["modules"].items():
-        if r["files"]:
+        if r["files"] and not r.get("scan_larger"):
             best.setdefault(r["files"][0]["file"], []).append(int(m))
     for rec in man.get("records", []):
         if rec.get("kind") in ("notes", "own notes"):
-            stem = os.path.splitext(os.path.basename(str(rec.get("file", ""))))[0]
+            base = str(rec.get("file", "")).replace("\\", "/").rsplit("/", 1)[-1]      # a Windows path has backslashes
+            stem = os.path.splitext(base)[0]
             rec["best_for_module"] = stem in best
             if stem in best:
                 rec["best_modules"] = sorted(best[stem])
@@ -252,69 +310,101 @@ def pick_ranges(hits):
     return sorted(chosen)
 
 
-def fill_page_refs(D, topics, pages=None, ranking=None):
-    """Give each topic with no page refs its notes pages. Topics that already have refs (notes, notes_parent) or are
-    pieces of a split are left alone. A topic's text (name, covers, examples, syllabus items) is compared with every
-    page of its module by tf-idf cosine; pages from the module's best-ranked file win, and a lower-ranked file is
-    used only when the better ones have no page at PAGE_SIM. Matching pages merge into ranges (gap of 1 page),
-    top 3 ranges, 12 pages. Returns [(key, [[file, first, last], ...])] for the topics that got refs."""
+def fill_page_refs(D, topics, pages=None, ranking=None, redo=False):
+    """Give each topic with no page refs its notes pages, as display refs: the topic gets "pages_auto": true, and the
+    forecast sizes it as before (predict.notes_pages ignores them), so filling never moves the ranking. Topics that
+    already have refs (notes, notes_parent), pieces of a split, and topics without a name or an integer module are
+    left alone; refs filled by an earlier run are kept unless redo, or the notes file they point at is gone, so a rerun
+    changes nothing. A topic's text (name, covers, examples, syllabus items) is compared with every page of its module
+    by tf-idf cosine; syllabus and contents pages never count. A page must be about the topic, not a passing mention:
+    cosine at least PAGE_SIM, a third of the name's words, mentioned twice or more. Pages from the module's
+    best-ranked file win, and a lower-ranked file is used only when the better ones have no such page. Matches merge
+    into ranges (gap of 1 page), top 3 ranges, 12 pages. Returns [(key, [[file, first, last], ...])]."""
     pages = notes_pages(D) if pages is None else pages
+    files = {p[0] for p in pages}
     ranking = ranking or rank_notes(D, topics, write=False)
-    todo = [k for k, t in topics.items() if isinstance(t, dict) and isinstance(t.get("module"), int) and t["module"] > 0
-            and not t.get("notes") and not t.get("notes_parent") and not t.get("parent")]
+    todo, refresh = [], set()
+    for k, t in topics.items():
+        if not valid_topic(t) or t.get("notes_parent") or t.get("parent"):
+            continue
+        if t.get("pages_auto") and (redo or any(f not in files for f, _, _ in t.get("notes_src", []))):
+            refresh.add(k)                      # our own refs from an earlier run: recompute them
+        if not t.get("notes") or k in refresh:
+            todo.append(k)
     if not pages or not todo:
         return []
-    qdocs = [toks((topics[k]["name"] + " ") * 3 + " ".join(topics[k].get("covers", [])) + " "
-                  + " ".join(topics[k].get("examples", [])[:6]) + " " + " ".join(topics[k].get("syllabus_items", [])))
-             for k in todo]
-    vec = tfidf(qdocs + [toks(p[3]) for p in pages])
+    qdocs = [toks((topics[k]["name"] + " ") * 3 + " ".join(map(str, topics[k].get("covers") or [])) + " "
+                  + " ".join(map(str, (topics[k].get("examples") or [])[:6])) + " "
+                  + " ".join(map(str, topics[k].get("syllabus_items") or []))) for k in todo]
+    ptoks = [toks(p[3]) for p in pages]
+    vec = tfidf(qdocs + ptoks)
     qv, pv = vec[:len(todo)], vec[len(todo):]
+    front = {j for j, p in enumerate(pages) if is_front_matter(p[3])}
     done = []
     for k, v in zip(todo, qv):
         topics[k].setdefault("notes", [])      # no page above the threshold: [], shown as "not in notes"
         m = topics[k]["module"]
-        cand = [(j, pages[j]) for j in range(len(pages)) if pages[j][2] in (m, None)]
+        name_words = set(toks(topics[k]["name"]))
+        need = math.ceil(len(name_words) * NAME_SHARE - 1e-9)      # NAME_SHARE of the name's words, rounded up
+        cand = [(j, pages[j]) for j in range(len(pages)) if pages[j][2] in (m, None) and j not in front]
+
+        def about(j):
+            on_page = [w for w in ptoks[j] if w in name_words]
+            return len(set(on_page)) >= need and len(on_page) >= NAME_HITS
+
         order = file_order(ranking, m) + sorted({p[0] for _, p in cand} - set(file_order(ranking, m)))
         for f in order:
-            hits = [(p[1], cos(v, pv[j])) for j, p in cand if p[0] == f]
+            hits = [(p[1], cos(v, pv[j])) for j, p in cand if p[0] == f and about(j)]
+            hits = [h for h in hits if h[1] >= PAGE_SIM]
             top = max((s for _, s in hits), default=0)
-            if top < PAGE_SIM:
+            if not hits:
                 continue
-            rr = [(a, b) for a, b in pick_ranges([h for h in hits if h[1] >= max(PAGE_SIM, PAGE_KEEP * top)])]
+            rr = pick_ranges([h for h in hits if h[1] >= PAGE_KEEP * top])
             topics[k]["notes"] = [f"M{m}:{a}-{b}" if a != b else f"M{m}:{a}" for a, b in rr]
             topics[k]["notes_src"] = [[f, a, b] for a, b in rr]
+            topics[k]["pages_auto"] = True
             done.append((k, topics[k]["notes_src"]))
             break
+        else:
+            if k in refresh:                   # our earlier refs match nothing now
+                topics[k]["notes"] = []
+                topics[k].pop("notes_src", None)
+                topics[k].pop("pages_auto", None)
     return done
 
 
-def fill_pages(D):
+def rank_lines(ranking):
+    return [f"Module {m} notes, best first: " + "; ".join(
+        f"{e['file']} ({e['score']:.2f}, {e['pages']} pages" + (", problems file" if e["penalised"] else "") + ")"
+        for e in r["files"]) + (f"; scanned: {', '.join(x['file'] + ' ' + str(x['pages']) + ' pages' for x in r['scans'])}"
+                                if r.get("scans") else "")
+            for m, r in sorted(ranking["modules"].items()) if r["files"] or r.get("scans")]
+
+
+def fill_pages(D, redo=False):
     """`ktu.py pages`: page refs for every topic without them, in topics.json. Returns a printable report."""
     tj = os.path.join(D, "topics.json")
     if not os.path.exists(tj):
         return ["no topics.json yet: run `ktu.py prepare` or `ktu.py topics` first"]
     TJ = json.load(open(tj, encoding="utf-8"))
-    topics = TJ.get("topics", {})
+    topics = TJ.get("topics", {}) if isinstance(TJ, dict) else {}
+    if not isinstance(topics, dict):
+        return ["topics.json has no topics dict: nothing to do"]
     pages = notes_pages(D)
     ranking = rank_notes(D, topics)
-    L = []
-    for m, r in sorted(ranking["modules"].items()):
-        L.append(f"Module {m} notes, best first: " + "; ".join(
-            f"{e['file']} ({e['score']:.2f}, {e['pages']} pages" + (", problems file" if e["penalised"] else "") + ")"
-            for e in r["files"]))
-    had = sum(1 for t in topics.values() if t.get("notes"))
-    done = fill_page_refs(D, topics, pages, ranking)
-    if done:
-        page_text = {(f, i): pg for f, i, _, pg in pages}
-        for k, _ in done:
-            if not topics[k].get("covers"):
-                topics[k]["covers"] = topic_covers(topics[k], page_text)
+    L = rank_lines(ranking)
+    had = sum(1 for t in topics.values() if isinstance(t, dict) and t.get("notes") and not t.get("pages_auto"))
+    done = fill_page_refs(D, topics, pages, ranking, redo)       # computes everything first; the file is written after
+    page_text = {(f, i): pg for f, i, _, pg in pages}
+    for k, _ in done:
+        if not topics[k].get("covers"):
+            topics[k]["covers"] = topic_covers(topics[k], page_text)
     json.dump(TJ, open(tj, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     for k, src in done:
         L.append(f"  {k}: {', '.join(topics[k]['notes'])} ({', '.join(sorted({f for f, _, _ in src}))})")
-    left = [k for k, t in topics.items() if isinstance(t, dict) and t.get("module", 0) > 0 and not t.get("notes")
-            and not t.get("notes_parent") and not t.get("parent")]
-    L.append(f"Page refs added to {len(done)} topics; {had} already had them (untouched); "
+    left = [k for k, t in topics.items() if valid_topic(t) and not t.get("notes") and not t.get("notes_parent")
+            and not t.get("parent")]
+    L.append(f"Page refs added to {len(done)} topics; {had} already had their own (untouched); "
              f"{len(left)} not in the notes" + (": " + ", ".join(left[:12]) + (" ..." if len(left) > 12 else "") if left else ""))
     return L
 
@@ -556,7 +646,7 @@ def draft_topics(D, redo=False):
         refs = fill_page_refs(D, TJ.get("topics", {}), pages, ranking)      # hand-built topics get page numbers
         filled = 0
         for t in TJ.get("topics", {}).values():
-            if "covers" not in t and isinstance(t, dict):
+            if isinstance(t, dict) and "covers" not in t:
                 t["covers"] = topic_covers(t, page_text)
                 filled += bool(t["covers"])
         json.dump(TJ, open(tj, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
@@ -664,9 +754,6 @@ def draft_topics(D, redo=False):
         if best and any(x[0] != best for x in see):
             t["notes_see_src"] = [x for x in see if x[0] == best]
             t["notes_see"] = [f"M{t['module']}:{a}-{b}" if a != b else f"M{t['module']}:{a}" for _, a, b in t["notes_see_src"]]
-    fill_page_refs(D, topics, pages, ranking)     # listed topics only had pages to read; give them page refs too
-    for t in topics.values():      # what each topic covers, so "Line coding" shows Block coding, Scrambling, PCM
-        t["covers"] = topic_covers(t, page_text)
     # 3a) the syllabus against the topics so far: items no topic covers become topics (the ktunotes list and the
     #     notes can both miss syllabus content); matched items join their topic's text, which sharpens tagging.
     if topics:
@@ -719,6 +806,12 @@ def draft_topics(D, redo=False):
         print("dropped a course-paperwork topic:", topics.pop(k)["name"])     # whatever list it came from
     topics[OFF_SYLLABUS] = {"name": "Not in the current syllabus (old-course questions)", "module": 0,
                             "syllabus": "old", "model": False, "notes": [], "source": "bucket"}
+    # page refs for every topic that has none (the listed ones only had pages to read), once the topic list is final so
+    # that a rerun of prepare, which keeps topics.json, changes nothing; then what each topic covers, so "Line coding"
+    # shows Block coding, Scrambling, PCM
+    fill_page_refs(D, topics, pages, rank_notes(D, topics))
+    for t in topics.values():
+        t["covers"] = topic_covers(t, page_text)
     srcs = {}
     for t in topics.values():
         srcs[t["source"]] = srcs.get(t["source"], 0) + 1
@@ -933,7 +1026,7 @@ def split_topics(D, exclude_papers=()):
     per_mod = {}
     for t in T.values():
         per_mod[t["module"]] = per_mod.get(t["module"], 0) + 1
-    pages_all = [sum(int(b or a) - int(a) + 1 for a, _, b in (r.split(":")[1].partition("-") for r in t.get("notes", [])))
+    pages_all = [sum(int(b or a) - int(a) + 1 for a, _, b in (r.split(":")[1].partition("-") for r in real_notes(t)))
                  for t in T.values()]
     med_pages = sorted(x for x in pages_all if x > 0)[len([x for x in pages_all if x > 0]) // 2] if any(pages_all) else 1
     made = 0
@@ -950,7 +1043,7 @@ def split_topics(D, exclude_papers=()):
         groups = [g for g in _clusters(vecs, SPLIT_SIM) if len(g) >= 2]
         if len(groups) < 2:
             continue
-        pg = sum(int(b or a) - int(a) + 1 for a, _, b in (r.split(":")[1].partition("-") for r in t.get("notes", [])))
+        pg = sum(int(b or a) - int(a) + 1 for a, _, b in (r.split(":")[1].partition("-") for r in real_notes(t)))
         parent_raw = min(2.5, (pg / med_pages) ** 0.5) if pg else float(t.get("weight_hint", 1.0))
         grouped = {i for g in groups for i in g}
         child_keys, centroids = [], []
@@ -1105,7 +1198,7 @@ def main():
                     help="also fetch the notes of a similar course (repeatable), for a course with no notes of its own")
     ap.add_argument("--type", default="regular", choices=["regular", "supplementary"])
     ap.add_argument("--label", default=None, help='exam label, e.g. "Nov 2026"')
-    ap.add_argument("--redo", action="store_true", help="topics: redraft topics.json")
+    ap.add_argument("--redo", action="store_true", help="topics: redraft topics.json; pages: recompute page refs filled by an earlier run")
     ap.add_argument("--all", action="store_true", help="autotag: retag every question")
     a = ap.parse_args()
     pargs = ["--type", a.type] + (["--label", a.label] if a.label else [])
@@ -1142,7 +1235,7 @@ def main():
     elif a.command == "topics":
         print(draft_topics(subject_dir(a.subject), redo=a.redo))
     elif a.command == "pages":
-        print("\n".join(fill_pages(subject_dir(a.subject))))
+        print("\n".join(fill_pages(subject_dir(a.subject), redo=a.redo)))
     elif a.command == "split":
         print(f"made {split_topics(subject_dir(a.subject))} subtopics")
     elif a.command == "autotag":

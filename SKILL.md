@@ -45,7 +45,7 @@ It uses every source it can find, together: the **syllabus**, the **notes**, the
    - plus syllabus items that no topic covers; matched items also sharpen tagging
    - for modules with no list and no notes, one topic per syllabus item
    - plus an "off-syllabus" bucket for old-course questions that match nothing
-   - then page refs: every topic without `notes` pages (also on a hand-built `topics.json`) gets them from the notes text, taken from the module's best notes file; the files are ranked per module in `notes/NOTES_RANKING.json` and the winner is named in the materials report. `python3 $S/ktu.py pages "<subject>"` does just this step, and never changes a topic that already has page refs
+   - then page refs: every topic without `notes` pages (also on a hand-built `topics.json`) gets display refs (`pages_auto`, they don't change the ranking) from the notes text, taken from the module's best notes file; the files are ranked per module in `notes/NOTES_RANKING.json` and the winner is named in the materials report. `python3 $S/ktu.py pages "<subject>"` does just this step, and never changes a topic that already has page refs
 6. Checks each older course against the syllabus. A similar name can hide a different course (CST307, an 8085/8086 course, behind PBCST504, an ARM course). When most of its questions don't fit, it prints `WARNING: ... looks like a different course`.
 7. Auto-tags questions to topics, and splits topics that are too coarse into subtopics built from groups of similar past questions. Topics the model paper asks get the model-paper boost.
 8. Prints `== MATERIALS REPORT`: what was found, downloaded (with retries), read and used, and why each paper left out was skipped. Every file tried is recorded in `materials.json`.
