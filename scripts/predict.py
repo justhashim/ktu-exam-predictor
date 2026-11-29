@@ -129,6 +129,27 @@ def used_in_forecast(p):
     return bool(p.get("questions")) and not p.get("duplicate_of") and not garbled(p)
 
 
+def best_notes_lines(D):
+    """One line per module naming its best notes file, from notes/NOTES_RANKING.json (written by `ktu.py pages` and
+    `prepare`): "- Best notes for Module 1: SET 3 PBCST504 MC M1 (63 pages; covers 11 of 12 syllabus items)"."""
+    rj = os.path.join(D, "notes", "NOTES_RANKING.json")
+    try:
+        mods = json.load(open(rj, encoding="utf-8")).get("modules", {})
+    except (OSError, ValueError):
+        return []
+    L = []
+    for m in sorted(mods, key=lambda x: int(x) if str(x).isdigit() else 99):
+        r = mods[m]
+        if not isinstance(r, dict) or not r.get("files"):
+            continue
+        e = r["files"][0]
+        name = re.sub(r"(?i)[\s_-]*ktunotes(?:\.live)?\s*$", "", str(e.get("file", ""))).strip()
+        what = {"syllabus": "syllabus items", "topics": "topics"}.get(r.get("basis"))
+        cover = f"; covers {e.get('covered')} of {r.get('items')} {what}" if what and r.get("items") else ""
+        L.append(f"- Best notes for Module {m}: {name} ({e.get('pages')} pages{cover})")
+    return L
+
+
 def materials_report(D):
     """What was found, downloaded, read and used, for the student, before the forecast. Download and read
     outcomes come from materials.json (written by `prepare`); what was used comes from papers.json, by the same
@@ -265,6 +286,7 @@ def materials_report(D):
                                                            if r["read"] == "unreadable" else "no PDF text tool installed"))
     else:
         L.append(f"- Notes: {len(on_disk)} PDFs, {len(with_text)} with text")
+    L += best_notes_lines(D)
     sd = os.path.join(D, "syllabus")
     has_syl = os.path.isdir(sd) and any(f.lower().endswith(".pdf") for f in os.listdir(sd))
     L.append(f"- Syllabus: {(man or {}).get('syllabus') or ('downloaded' if has_syl else 'not found')}")

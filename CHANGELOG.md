@@ -7,6 +7,19 @@ All notable changes to the KTU exam predictor skill. The format follows Keep a C
 
 When you release, bump `metadata.version` in `SKILL.md` to match the newest heading here; a test checks the two agree.
 
+## [Unreleased]
+
+### Added
+- **The best notes file per module.** ktunotes often has several sets per module (SET 1, SET 2, SET 3) of different quality. `ktu.py pages` and `prepare` now rank them, per module, in `notes/NOTES_RANKING.json`: score = 0.8 x the share of the module's syllabus items the file covers (a page matches an item by tf-idf cosine; with no syllabus, its topic names; with neither, text size) + 0.2 x usable text pages (60 = full), halved for problem, question-bank or solution files. The winner gets `"best_for_module": true` in the `materials.json` notes records, and the materials report and `FORECAST.md` gain a line per module ("Best notes for Module 1: SET 3 PBCST504 MC M1 (65 pages; covers 7 of 10 syllabus items)"). A name covering several modules ("M1-M4", "Module 1 and 2") counts as all modules, and Roman numerals after MODULE/MOD are read (`fetch.notes_file_module`).
+- **`ktu.py pages <subject>`: page numbers for every topic.** Topics with no page refs (hand-built or hand-edited ones, which always had `notes: []`) get `notes` and `notes_src` from the notes text, so FORECAST shows their pages, the KTUPredict site links them and the notes prior sizes them. Each topic is compared with the pages of its module by tf-idf; pages come from the module's best file, and a lower-ranked file is used only when the better ones have no matching page. Matches merge into at most 3 ranges (a gap of 1 page is bridged), 12 pages in all. A topic with no match keeps `notes: []` and shows "not in notes". Topics that already have page refs, pieces of a split topic, tags and every other field are never changed. `prepare` and `topics` on an existing `topics.json` do it too.
+
+### Changed
+- **A new `topics.json` draft reads each listed topic from the module's best notes file** (`notes_see`), and listed topics now get `notes` page refs like the rest, so their notes prior comes from pages instead of the ktunotes weight hint.
+
+### Fixed
+- **Keep every notes set** (a713f57). ktunotes keeps several sets of notes ("SET 1", "SET 3") that reuse file names. The first file of a name won and the others were skipped, which lost PBCST504's fuller SET 3 notes for modules 1 and 2. A later file with the same name and a different Drive id is now saved as "<set folder> <name>"; one with identical content is still kept once.
+- **"M1-M4" files were pinned to module 1.** A notes file named for several modules took the first module in its name; it now has no module until a page heading says which.
+
 ## [1.5.1] - 2026-11-29
 
 ### Fixed
