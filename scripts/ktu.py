@@ -46,9 +46,8 @@ def subject_dir(arg):
     if os.path.isdir(arg) and os.path.exists(os.path.join(arg, "subject.json")):
         return os.path.abspath(arg)
     code = fetch.resolve(arg)["code"]
-    for d in sorted(os.listdir(fetch.STUDY)) if os.path.isdir(fetch.STUDY) else []:
-        sj = os.path.join(fetch.STUDY, d, "predictor", "subject.json")
-        if os.path.exists(sj) and json.load(open(sj, encoding="utf-8")).get("code") == code:
+    for d, sj in fetch.subject_folders():
+        if json.load(open(sj, encoding="utf-8")).get("code") == code:
             return os.path.join(fetch.STUDY, d, "predictor")
     sys.exit(f"No subject folder for {code} yet. Run: ktu.py prepare \"{arg}\"")
 
@@ -153,6 +152,23 @@ OFF_SYLLABUS = "OFF_SYLLABUS"   # bucket for old-course questions that match no 
 OFF_SYLLABUS_SIM = 0.05         # below this similarity an old-course question goes to the bucket
 LOW_TAG_SIM = 0.08              # below this a tag is reported as low-confidence
 GAP_SIM = 0.06                  # a notes page this unlike every listed topic is content the topic list misses
+# course paperwork, not exam content: the project/PBL and assessment sections of 2024 syllabi ("Suggestion on Project
+# Topics", "Creativity in solutions and approaches"), and the frame of a notes file ("Learning Objectives", "Module
+# Summary", "Question Bank"). Whole phrases only: "Reinforcement Learning", "Evaluation Metrics" and "Presentation
+# layer" are real topics.
+ADMIN_JUNK = re.compile(
+    r"(?i)^(?:\d+[.)]?\s*)?(?:creativ(?:e|ity)\b|innovation\b|(?:course|learning|module|session)\s+"
+    r"(?:objectives?|outcomes?|overview|summary|contents?|plan)\b|teaching\s*(?:/|and|&)?\s*learning|"
+    r"(?:pbl|project[- ]based)\b|project\s+(?:topics?|planning|proposal|work|quality|identification|analysis|"
+    r"activity|milestones?|evaluation)\b|suggestions?\s+(?:on|for)\s+project|(?:some\s+of\s+the\s+)?examples?\s+"
+    r"would\s+be|identify\s+real[- ]world\s+problems|(?:course\s+)?assessment\s+(?:method|pattern|and\s+evaluation)|"
+    r"(?:evaluation|marks?)\s+(?:pattern|scheme|distribution|for\s+project)|rubrics?\b|attendance\b|"
+    r"(?:progress|final|poster|video)\s+presentations?|team\s*work\b|self[- ]learning|brainstorm|group\s+discussion|"
+    r"guest\s+speakers?|video\s+links?|nptel|swayam|question\s+bank|(?:possible|likely|important|university|"
+    r"previous)\s+(?:exam\s+)?questions|exam\s+(?:focus|strategy|point)|quick\s+revision|"
+    r"(?:text|reference)\s*books?\b|co[- ]?po\b|continuous\s+internal|internal\s+exam)")
+
+
 HEADING_SKIP = re.compile(r"(?i)^(about figure|explanation|model question|example|solution|answer|note|summary|step|"
                           r"case|figure|fig\.|table|where|given|required|final|click|ktunotes|module|downloaded)")
 
@@ -180,7 +196,7 @@ def heading_ok(line, next_line=""):
             return False
     if next_line.strip()[:1].islower() and not next_line.strip().startswith("http"):
         return False                         # the sentence carries on (a link on the next line doesn't)
-    return not safety.looks_like_injection(line) and not HEADING_SKIP.match(line)
+    return not safety.looks_like_injection(line) and not HEADING_SKIP.match(line) and not ADMIN_JUNK.match(line)
 
 
 def heading(pg):
@@ -277,14 +293,15 @@ def syllabus_topics(D):
             parts = [x.replace("\x00", ",") for x in parts]
             items = []
             for it in (re.sub(r"(?i)\s+(and|or)$", "", x.strip(" .,-\u2013")) for x in parts):
-                if not it or it.lower() in ("etc", "and") or re.fullmatch(r"[\d\W]+", it) or SYL_JUNK.search(it):
+                if not it or it.lower() in ("etc", "and") or re.fullmatch(r"[\d\W]+", it) or SYL_JUNK.search(it) \
+                        or ADMIN_JUNK.match(it):
                     continue
                 words = re.findall(r"[A-Za-z]{3,}", it)
                 if items and (len(words) < 2 or it.lower().startswith(("and ", "or "))):
                     items[-1] += ", " + it                  # "addition, subtraction" belong to the item before
                 else:
                     items.append(it)
-            if head and SYL_JUNK.search(head):
+            if head and (SYL_JUNK.search(head) or ADMIN_JUNK.match(head)):
                 head = ""                                    # "[Text 1: sections 3.1-3.4]" is a pointer, not a heading
             for it in items or ([head] if head else []):
                 out.append((m, it[:90], head))
@@ -475,6 +492,8 @@ def draft_topics(D, redo=False):
         if mapped and made:
             cfg["old_module_map"] = cfg.get("old_module_map") or "proportional"
             json.dump(cfg, open(os.path.join(D, "subject.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+    for k in [k for k, t in topics.items() if ADMIN_JUNK.match(t.get("name", "")) or ADMIN_JUNK.match(k.replace("_", " "))]:
+        print("dropped a course-paperwork topic:", topics.pop(k)["name"])     # whatever list it came from
     topics[OFF_SYLLABUS] = {"name": "Not in the current syllabus (old-course questions)", "module": 0,
                             "syllabus": "old", "model": False, "notes": [], "source": "bucket"}
     srcs = {}

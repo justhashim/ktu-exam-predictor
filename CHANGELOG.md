@@ -7,6 +7,19 @@ All notable changes to the KTU exam predictor skill. The format follows Keep a C
 
 When you release, bump `metadata.version` in `SKILL.md` to match the newest heading here; a test checks the two agree.
 
+## [1.5.0] - 2026-11-29
+
+Forecasts now carry what a later reader needs: a link to each notes PDF and the "different course" warning. Course paperwork no longer turns into topics, and courses kept in semester folders are updated in place. Built from setting up PBCST504, whose old course (CST307) shares almost nothing with it.
+
+### Added
+- **Notes records in `materials.json` carry a `url`**: the Drive `/file/d/<id>/view` link of each notes PDF, so a reader of the forecast can link the notes, not only name them.
+- **The "looks like a different course" warning is stored in `results.json` `warnings`** (and so in `FORECAST.md`), not only printed by `prepare`, so whatever reads the forecast later can see it.
+- **A predecessor forced with `--old` is remembered** in `subject.json` (`forced_old`), the way `--skip-old` already was, so a later `prepare` keeps it.
+
+### Fixed
+- **Course paperwork no longer becomes topics.** One filter (`ADMIN_JUNK` in `ktu.py`) drops the project/PBL and assessment parts of 2024 syllabi ("Suggestion on Project Topics", "Some of the examples would be", "Creativity in solutions and approaches") and the frame of notes files ("Learning Objectives", "Module Summary", "Question Bank") from syllabus items, notes headings and the final topic list. The syllabus parser also stops at the project section. Whole phrases only: "Reinforcement Learning", "Evaluation Metrics" and "Presentation layer" stay.
+- **Subject folders grouped by semester are found** (`<study dir>/S5/<SHORT>/predictor`). Before, `prepare`, `status` and `predict` with a course code only looked one level down, so `prepare` made a second, empty folder; `short` stays the folder's own name.
+
 ## [1.4.0] - 2026-11-29
 
 **Licence change:** from this version the skill is under the GNU Affero General Public License v3 (AGPL-3.0-only) instead of MIT. It stays open source: anyone may use, change and share it, but a changed version that is distributed or run as a network service must publish its source under the same licence. Versions up to 1.3.0 remain under MIT, and `NOTICE` keeps the MIT notice for code contributed under it.
@@ -98,6 +111,7 @@ First tagged release.
 - `status`, `predict` and `autotag` subcommands for iterating, and `score.py` for blind scoring after the real exam.
 - Measured on four real Nov 2026 papers: studying the top 40% / 60% of topics covered 67–90% / 90–95% of marks (lenient), against 48–54% / 67–73% for random topic choice.
 
+[1.5.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.1.0...v1.2.0
