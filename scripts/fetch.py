@@ -36,6 +36,23 @@ def _study_root():
 
 
 STUDY = _study_root()
+
+
+def subject_folders():
+    """(folder relative to STUDY, subject.json path) for every existing subject: STUDY/<SHORT>/predictor, and one
+    level deeper for students who group subjects by semester (STUDY/S5/<SHORT>/predictor)."""
+    if not os.path.isdir(STUDY):
+        return
+    for d in sorted(os.listdir(STUDY)):
+        top = os.path.join(STUDY, d)
+        sj = os.path.join(top, "predictor", "subject.json")
+        if os.path.exists(sj):
+            yield d, sj
+        elif os.path.isdir(top):
+            for e in sorted(os.listdir(top)):
+                sj = os.path.join(top, e, "predictor", "subject.json")
+                if os.path.exists(sj):
+                    yield os.path.join(d, e), sj
 CACHE = os.path.expanduser(os.environ.get("KTU_CACHE_DIR", "~/.cache/ktu-exam-predictor"))   # ktunotes indexes
 CACHE_DAYS = 7
 WORKERS = 8         # parallel downloads + PDF conversions (each is network- or subprocess-bound)
@@ -314,7 +331,8 @@ def syllabus_modules(raw):
     can come a few lines late, so a module may start one heading early or late: MODULES.md says to check."""
     raw = safety.clean_text(raw)
     a = re.search(r"(?m)^\s*SYLLABUS\s*$", raw)
-    b = re.search(r"(?i)course assessment method|text\s*books?\b|reference\s*books?", raw[a.end():] if a else raw)
+    b = re.search(r"(?i)course assessment method|text\s*books?\b|reference\s*books?|suggestions?\s+(?:on|for)\s+project|"
+                  r"pbl\s+course\s+elements|assessment\s+and\s+evaluation\s+for\s+project", raw[a.end():] if a else raw)
     body = raw[a.end():][: b.start()] if a and b else (raw[a.end():] if a else raw)
     mods, cur, want, buf = {}, None, 1, []
     for line in body.replace("\f", "\n").splitlines():
@@ -558,8 +576,10 @@ def cmd_notes(code, D, folder=None, prefix=""):
 
     def get_notes(job):
         path, (p, it, name) = job
+        fid = str(it.get("id") or "")
+        link = {"url": f"https://drive.google.com/file/d/{fid}/view"} if re.fullmatch(r"[A-Za-z0-9_-]{10,}", fid) else {}
         rec = fetch_pdf(path, lambda q: download_drive(it["id"], q), "notes", name, os.path.join(D, "notes", "img"),
-                        course=prefix or code)
+                        course=prefix or code, **link)
         return rec
     with ThreadPoolExecutor(WORKERS) as ex:
         done = list(ex.map(get_notes, jobs.items()))
@@ -665,12 +685,10 @@ def uncatalogued(code, name=None):
     """A course code missing from the ktunotes catalogue (e.g. PCEOT501, a branch ktunotes does not cover).
     Its name comes from --name, an existing subject folder, or past-paper file names; None if unknown."""
     if not name:
-        for d in sorted(os.listdir(STUDY)) if os.path.isdir(STUDY) else []:
-            sj = os.path.join(STUDY, d, "predictor", "subject.json")
-            if os.path.exists(sj):
-                s = json.load(open(sj, encoding="utf-8"))
-                if s.get("code") == code:
-                    name = s.get("name")
+        for _, sj in subject_folders():
+            s = json.load(open(sj, encoding="utf-8"))
+            if s.get("code") == code:
+                name = s.get("name")
     if not name:
         for f in pyq_index()["mapping"]:
             m = re.match(rf"KTUNOTES_LIVE_{code}_(.+?)_(?:[A-Z]{{3,4}}_)?\d{{4}}_", f)
@@ -887,14 +905,17 @@ def cmd_setup(query, n=10, extra_old=(), short=None, name=None, notes_from=(), s
     sm = STUDY
     os.makedirs(sm, exist_ok=True)
     folder = None
-    for d in sorted(os.listdir(sm)):   # reuse a folder that already holds this course
-        sj = os.path.join(sm, d, "predictor", "subject.json")
-        if os.path.exists(sj) and json.load(open(sj, encoding="utf-8")).get("code") == info["code"]:
+    for d, sj in subject_folders():    # reuse a folder that already holds this course (also under a semester folder)
+        if json.load(open(sj, encoding="utf-8")).get("code") == info["code"]:
             folder = d
     folder = folder or short or info["short"]
     D = os.path.join(sm, folder, "predictor")
     os.makedirs(D, exist_ok=True)
     sj0 = os.path.join(D, "subject.json")              # predecessors ruled out earlier stay out (--skip-old)
+    forced = sorted({c.upper() for c in extra_old} | set((json.load(open(sj0, encoding="utf-8"))
+                     if os.path.exists(sj0) else {}).get("forced_old", [])))   # and ones forced earlier stay in (--old)
+    if set(forced) - {c.upper() for c in extra_old}:
+        info = resolve(query, forced, name)
     skip = {c.upper() for c in skip_old} | set((json.load(open(sj0, encoding="utf-8")) if os.path.exists(sj0) else {})
                                                .get("skip_old", []))
     if skip:
@@ -995,8 +1016,10 @@ def cmd_setup(query, n=10, extra_old=(), short=None, name=None, notes_from=(), s
         cfg["_pattern_note"] = (f"from the syllabus: {pat['part_a']} x {pat['part_a_marks']} + "
                                 f"{cfg.get('modules', 4)} modules x {pat['part_b_marks']}")
         print("Exam pattern", cfg["_pattern_note"])
-    cfg.update({"code": info["code"], "name": info["name"], "short": folder, "old_codes": info["old_codes"],
-                "semester": info["sem"]})
+    cfg.update({"code": info["code"], "name": info["name"], "short": os.path.basename(folder),
+                "old_codes": info["old_codes"], "semester": info["sem"]})
+    if forced:
+        cfg["forced_old"] = forced
     if is_old_code(info["code"]):     # a 2019-scheme (or older) course: 10 x 3 + 5 modules x 14
         cfg.setdefault("modules", 5)
         cfg.setdefault("pattern", {"part_a": 10, "part_a_marks": 3, "part_b_marks": 14, "subq": 30})

@@ -955,8 +955,15 @@ def main():
         bt_curve = {pct(f): {"mean": statistics.mean([r["curve"][pct(f)] for r in rows]),
                              "worst": min(r["curve"][pct(f)] for r in rows),
                              "random": statistics.mean([r["random"][pct(f)] for r in rows])} for f in SHARES}
-    # is the ranking informative? (too few topics per module, or nearly equal probabilities)
+    # an older course whose questions don't fit this syllabus (ktu.fit_warnings): kept in results.json so a reader
+    # of the forecast (the KTUPredict gate, an agent) sees it, not only the console of the run that printed it
     warnings = []
+    try:
+        import ktu                                          # noqa: E402  (same folder; imported lazily: ktu imports us)
+        warnings += ktu.fit_warnings(D)
+    except Exception as e:                                  # never lose a forecast over this check
+        print("note: could not check older courses against the syllabus:", type(e).__name__, e)
+    # is the ranking informative? (too few topics per module, or nearly equal probabilities)
     for m in modules:
         ps = sorted((adj[t]["p"] for t in topics if topics[t]["module"] == m), reverse=True)
         if 0 < len(ps) < 6:

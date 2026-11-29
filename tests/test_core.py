@@ -481,3 +481,28 @@ class TestReadableOutput(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdminJunkTests(unittest.TestCase):
+    """Course paperwork (project rubric, notes frame) never becomes a topic; real topics with similar words do."""
+
+    def test_paperwork_is_junk(self):
+        for s in ("Creative Learning", "Creativity in solutions and approaches", "Learning Objectives",
+                  "Module Summary", "QUESTION BANK", "Suggestion on Project Topics", "Some of the examples would be",
+                  "Project Planning and Proposal", "Course Outcomes", "Video Links (NPTEL, SWAYAM)",
+                  "Possible Exam Questions", "Final Presentation"):
+            self.assertTrue(ktu.ADMIN_JUNK.match(s), s)
+            self.assertFalse(ktu.heading_ok(s), s)
+
+    def test_real_topics_kept(self):
+        for s in ("Reinforcement Learning Framework", "Evaluation Metrics: Confusion Matrix", "Presentation Layer",
+                  "Temporal Difference (TD) Learning", "Supervised Learning", "Model Evaluation",
+                  "Examples of greedy algorithms", "Project scheduling"):
+            self.assertFalse(ktu.ADMIN_JUNK.match(s), s)
+
+    def test_syllabus_stops_before_project_section(self):
+        raw = ("SYLLABUS\nModule\n1\nSorting: merge sort, quick sort\n9\n"
+               "Suggestion on Project Topics\nSome of the examples would be - Home automation, security system\n")
+        mods = fetch.syllabus_modules(raw)
+        self.assertEqual(list(mods), [1])
+        self.assertNotIn("Home automation", " ".join(mods[1]))
