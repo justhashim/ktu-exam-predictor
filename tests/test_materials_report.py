@@ -447,5 +447,19 @@ class TestReviewFixes(unittest.TestCase):
         self.assertEqual(out.count("Materials report ("), 1, "ktu.py predict shows it once")
 
 
+class TestPrepareKeepsTopics(unittest.TestCase):
+    def test_rerun_does_not_split_an_existing_topics_json(self):
+        D = U.new_subject("keepsplit", papers=[(f"P{i}", U.paper_text()) for i in range(3)])
+        argv = ["ktu.py", "prepare", "PCXXT501"]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(ktu.fetch, "cmd_setup", return_value=D), \
+                mock.patch.object(ktu, "topics_page", return_value=None):
+            quiet(ktu.main)                                # first run drafts topics and may split them
+            with mock.patch.object(ktu, "split_topics", side_effect=AssertionError("split on rerun")) as sp:
+                _, out = quiet(ktu.main)                   # second run keeps the (possibly hand-edited) topics
+        sp.assert_not_called()
+        self.assertIn("kept the existing topics (no split)", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,11 @@ All notable changes to the KTU exam predictor skill. The format follows Keep a C
 
 When you release, bump `metadata.version` in `SKILL.md` to match the newest heading here; a test checks the two agree.
 
+## [1.5.1] - 2026-11-29
+
+### Fixed
+- **`prepare` no longer splits an existing `topics.json`.** A rerun kept the topic list, as documented, but then split its coarse topics again and moved hand-checked questions into the new pieces. On a real rerun this added 16 subtopics to one course and re-tagged 67 of its questions, and its ranking fell below random on the model paper. Splitting now runs only on a topic list drafted in the same run; `ktu.py split` still does it on request.
+
 ## [1.5.0] - 2026-11-29
 
 Forecasts now carry what a later reader needs: a link to each notes PDF and the "different course" warning. Course paperwork no longer turns into topics, and courses kept in semester folders are updated in place. Built from setting up PBCST504, whose old course (CST307) shares almost nothing with it.
@@ -111,6 +116,7 @@ First tagged release.
 - `status`, `predict` and `autotag` subcommands for iterating, and `score.py` for blind scoring after the real exam.
 - Measured on four real Nov 2026 papers: studying the top 40% / 60% of topics covered 67–90% / 90–95% of marks (lenient), against 48–54% / 67–73% for random topic choice.
 
+[1.5.1]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.2.0...v1.3.0
