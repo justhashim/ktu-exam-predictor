@@ -18,7 +18,7 @@ GITHUB_REPO = "github.com/justhashim/ktu-exam-predictor"
 STDLIB = {"argparse", "ast", "atexit", "collections", "concurrent.futures", "contextlib", "datetime", "functools", "glob", "hashlib", "html", "io", "itertools",
           "json", "math", "os", "random", "re", "shutil", "statistics", "string", "subprocess", "sys", "tempfile",
           "time", "unicodedata", "urllib", "urllib.error", "urllib.parse", "urllib.request"}
-LOCAL = {"fetch", "safety", "predict", "extract_questions", "ktu", "score"}
+LOCAL = {"fetch", "practice", "safety", "predict", "extract_questions", "ktu", "score"}
 OPTIONAL = {"pypdf"}                                    # only inside try/except, never required
 NETWORK_NAMES = {"urlopen", "build_opener", "Request", "HTTPRedirectHandler", "HTTPSHandler", "OpenerDirector"}
 EXTERNAL_TOOLS = {"pdftotext", "pdftoppm"}

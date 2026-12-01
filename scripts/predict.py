@@ -28,6 +28,7 @@ import argparse, json, math, os, random, re, statistics, sys, datetime   # stand
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import safety  # noqa: E402
+import practice  # noqa: E402
 from safety import md_safe as M  # noqa: E402   every outside string written to FORECAST.md goes through M()
 
 SKIPPED = []          # papers left out by load() because their drafted questions look garbled
@@ -895,6 +896,10 @@ def main():
     args = ap.parse_args()
     D = os.path.abspath(args.subject_dir)
     cfg, papers, topics, qs = load(D)
+    try:
+        supplemental = practice.load_sources(D, cfg["code"], topics)
+    except ValueError as e:
+        sys.exit(str(e))
     modules = list(range(1, cfg.get("modules", 4) + 1))
     method, opts = resolve_method(cfg)
     target = {"label": args.label or f"next {cfg['code']} exam ({args.type})", "type": args.type, "course": cfg["code"]}
@@ -1059,7 +1064,8 @@ def main():
                       for i, t in enumerate(order)],
            "questions": fam_out, "expected_repeats": float(sum(x["p"] for x in fam_out)), "reuse_rate": reuse, "paper": paper,
            "warnings": warnings, "materials": materials(D, cfg, papers), "materials_report": materials_report(D),
-           "part_b_depth": part_b_depth(qs, order, topics)}
+           "part_b_depth": part_b_depth(qs, order, topics),
+           "practice": practice.build(cfg, papers, qs, topics, order, supplemental)}
     json.dump(out, open(os.path.join(D, "results.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     write_markdown(out, cfg, os.path.join(D, "FORECAST.md"))
     report(out)
@@ -1147,18 +1153,65 @@ def write_markdown(o, cfg, path):
         for x in o["questions"][:40]:
             L.append(f"| {x['p']:.2f} | {M(x['latest'])}{AUTO if not x.get('checked', True) else ''} | M{x['module']} | "
                      f"{M(', '.join(x['sessions']))} |")
-    L += ["", "## Paper assembled by the algorithm", ""]
-    for m, v in o["paper"].items():
-        L.append(f"**Module {m}**")
-        for q in v["A"]:
-            L.append(f"- Part A: {M(q['latest'])}" + (" *(not asked before)*" if q["new"] else f" *({M(', '.join(q['sessions']))})*")
-                     + (AUTO if not q.get("checked", True) else ""))
-        for i, b in enumerate(v["B"], 1):
-            for q in b:
-                L.append(f"- Part B option {i}: {M(q['latest'])}" + (" *(not asked before)*" if q["new"] else f" *({M(', '.join(q['sessions']))})*")
-                         + (AUTO if not q.get("checked", True) else ""))
-        L.append("")
+    L += practice_lines(o.get("practice"))
     open(path, "w", encoding="utf-8").write("\n".join(L) + "\n")
+
+
+def practice_lines(practice_data):
+    if not practice_data:
+        return []
+
+    def question(q):
+        method = q.get("method") or q["task"]
+        return (f"{M(q['text'], 10000)} — **{q['marks']} marks**, {M(method)} "
+                f"({M(q['source'])}: {M(q['session'])}, {M(q['id'])})")
+
+    lines = ["", "## Practice sets and worked drills", "",
+             f"**{practice_data['basis'].capitalize()}.** Practise the requested steps and compare the full "
+             "options. These are practice exercises; the topic backtest above does not score them.", ""]
+    sources = practice_data.get("supplemental_sources", [])
+    if sources:
+        lines += ["### Verified practice sources", ""]
+        lines += [f"- {M(s['course'])} · {M(s['label'])} ({M(s['kind'])})" for s in sources]
+        lines += ["", "### Part B study plan", "",
+                  "| Module | Start with | Backup |", "|---|---|---|"]
+        for module in practice_data["sets"][0]["modules"]:
+            skills = ["; ".join((q["method"] or q["task"]).rstrip(".") for q in option)
+                      for option in module["part_b"]]
+            primary, backup = (skills + ["No verified full option"] * 2)[:2]
+            lines.append(f"| {module['module']} | {M(primary)} | {M(backup)} |")
+        lines.append("")
+    for heading, key in (("Compulsory Part A review", "part_a_review"), ("Worked drills by module", "worked_review")):
+        lines += [f"### {heading}", ""]
+        for module, items in practice_data[key].items():
+            lines += [f"**Module {module}**"]
+            lines += [f"- {question(q)}" for q in items] or ["- No verified examples; use the syllabus and model or notes."]
+            if key == "worked_review":
+                uncovered = practice_data.get("uncovered_topics", {}).get(module, [])
+                if uncovered:
+                    lines.append("- **Uncovered topics (check syllabus/notes):** " + ", ".join(M(t["name"]) for t in uncovered))
+        lines.append("")
+    for paper in practice_data["sets"]:
+        status = "" if paper["complete"] else " (partial; gaps listed below)"
+        lines += [f"### Practice Set {paper['number']}{status}", ""]
+        for module in paper["modules"]:
+            lines += [f"**Module {module['module']}**"]
+            lines += [f"- Part A: {question(q)}" for q in module["part_a"]]
+            if len(module["part_a"]) < module["part_a_expected"]:
+                lines += [f"- Part A: only {len(module['part_a'])} of {module['part_a_expected']} verified prompts available."]
+            for i, option in enumerate(module["part_b"], 1):
+                lines += [f"- Part B option {i} ({sum(q['marks'] for q in option)} marks):"]
+                lines += [f"  - {question(q)}" for q in option]
+            if len(module["part_b"]) < 2:
+                lines += ["- Part B: fewer than two full verified options; use the worked drills for extra practice."]
+            lines.append("")
+    if practice_data.get("answer_checks"):
+        lines += ["### Reviewed answer checks", "", "Use these after attempting the questions.", ""]
+        for module, items in sorted(practice_data["answer_checks"].items(), key=lambda entry: int(entry[0])):
+            lines.append(f"**Module {module}**")
+            lines += [f"- **{M(item['method'])}** ({M(item['id'])}): {M(item['text'], 10000)}" for item in items]
+            lines.append("")
+    return lines
 
 
 def depth_lines(depth, heading=False):
