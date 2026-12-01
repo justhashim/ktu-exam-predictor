@@ -265,6 +265,15 @@ def materials_report(D):
         L.append("- Model paper: found, no questions yet (scan: transcribe it from model/img/)")
     else:
         L.append(f"- Model paper: {(man or {}).get('model', 'none')}")
+    practice = [r for r in recs if r["kind"] == "practice"]
+    if practice:
+        L.append("- CET SAC practice (excluded from university PYQ counts and forecast statistics):")
+        L += [f"  - {r['name']}: {r['status']}" + (" (duplicate of model paper; count once)" if r.get("duplicate_of_model") else "")
+              for r in practice]
+    for kind in ("papers", "notes", "syllabus"):
+        issue = (man or {}).get(f"cet_sac_{kind}")
+        if issue:
+            L.append(f"- CET SAC {kind}: {issue}")
     nd = os.path.join(D, "notes")
     on_disk = sorted(f for f in os.listdir(nd) if f.lower().endswith(".pdf")) if os.path.isdir(nd) else []
     def has_text(f):          # the same rule as fetch.to_text: a scan averages under 300 bytes of text a page

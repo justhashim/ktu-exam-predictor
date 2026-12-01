@@ -22,7 +22,9 @@ ALLOWED_HOSTS = (
     "googleusercontent.com",          # Drive download redirects
     "mbcetlibrary.wordpress.com",     # the MBCET past-paper index
     "files.wordpress.com",
+    "sac.ksucet.in",                   # CET Student Assist Cell resource indexes
 )
+SAC_RELEASE = re.compile(r"/mareomanoj6/ksu-cet-sac-assets/releases/download/v[\d.]+/[\w.-]+\.pdf$")
 MAX_DOWNLOAD = 60 * 1024 * 1024       # bytes; a past paper or notes PDF is a few MB
 
 WITHHELD = "[text withheld: it contained instructions aimed at an AI agent; read the original PDF]"
@@ -77,7 +79,9 @@ def check_url(url):
         raise BlockedURL(f"URL with user info: {url}")
     if p.port not in (None, 443):
         raise BlockedURL(f"unexpected port: {url}")
-    if not host_allowed(p.hostname):
+    sac_asset = (p.hostname == "github.com" and SAC_RELEASE.fullmatch(p.path) or
+                 p.hostname == "release-assets.githubusercontent.com" and p.path.startswith("/github-production-release-asset/"))
+    if not host_allowed(p.hostname) and not sac_asset:
         raise BlockedURL(f"host not allowed ({p.hostname}); allowed: {', '.join(ALLOWED_HOSTS)}")
     return url
 
@@ -114,7 +118,8 @@ def md_safe(s, limit=None):
     s = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", s)            # ![alt](url) -> alt
     s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)             # [text](url) -> text
     s = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", s)            # [text][ref] -> text
-    s = re.sub(r"(?i)\b(https?|ftp|file|data|javascript):/*", lambda m: m.group(1) + "[:]//", s)
+    s = re.sub(r"(?i)\b(?:(https?|ftp|file|javascript):/*|(data):(?=(?:[a-z0-9.+-]+/[a-z0-9.+-]+|[;,])/*))",
+               lambda m: (m.group(1) or m.group(2)) + "[:]//", s)
     s = re.sub(r"<(?=[A-Za-z/!?])", "< ", s)                 # no HTML tag or autolink can start; "x < 1" stays readable
     s = s.replace("|", "/").replace("`", "'")
     s = re.sub(r"\s+", " ", s).strip()
