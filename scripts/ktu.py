@@ -1295,7 +1295,10 @@ def main():
         print("\n== MATERIALS REPORT (tell the student this before the forecast)")
         print("\n".join(predict.materials_report(D)) + "\n")
         print("== 5/5 forecast")
-        print(run("predict.py", D, *pargs).stdout[-2500:])
+        r = run("predict.py", D, *pargs)
+        if r.returncode:
+            sys.exit(r.returncode)
+        print(r.stdout[-2500:])
         print("\n".join(status(D, quiet=True, report=False)))
         print(f"\nRead {os.path.join(D, 'FORECAST.md')}")
     elif a.command == "status":
@@ -1306,12 +1309,16 @@ def main():
         print("\n".join(fill_pages(subject_dir(a.subject), redo=a.redo)))
     elif a.command == "split":
         print(f"made {split_topics(subject_dir(a.subject))} subtopics")
+    elif a.command == "practice-init":
+        print(practice_init(subject_dir(a.subject), redo=a.redo))
     elif a.command == "autotag":
         n, low = autotag(subject_dir(a.subject), retag=a.all)
         print(f"tagged {n} questions ({low} low-confidence)")
     elif a.command == "predict":
         D = subject_dir(a.subject)
         r = run("predict.py", D, *pargs)
+        if r.returncode:
+            sys.exit(r.returncode)
         print(r.stdout)
         import predict                                  # noqa: E402
         print("\n".join(predict.materials_report(D)))
