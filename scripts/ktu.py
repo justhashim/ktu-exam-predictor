@@ -9,6 +9,7 @@ One-command KTU exam forecast. Standard library only (poppler-utils is optional;
   python3 ktu.py autotag "DAA" [--all]  tag questions with topics by text similarity (--all: retag everything)
   python3 ktu.py pages   "DAA"          rank the notes files per module; add page refs to topics that have none
   python3 ktu.py split   "DAA"          split topics that are too coarse into subtopics from past questions
+  python3 ktu.py practice-init "DAA"    write unverified practice-sources/questions.json skeleton from PDFs
   python3 ktu.py predict "DAA" [--type supplementary] [--label "..."]
 
 The subject can be a course code, a name, or a subject folder path.
@@ -567,10 +568,16 @@ def syllabus_topics(D):
     "8051 interrupts" and "Interrupt priority in 8051" under that heading. [] if there is no syllabus."""
     sd = os.path.join(D, "syllabus")
     pdfs = [f for f in sorted(os.listdir(sd)) if f.lower().endswith(".pdf")] if os.path.isdir(sd) else []
-    if not pdfs:
-        return []
+    course_pdfs = [f for f in pdfs if not f.startswith("CET-SAC-EL-")]
+    modules = fetch.syllabus_modules(fetch.pdf_raw_text(os.path.join(sd, course_pdfs[0]))) if course_pdfs else {}
+    if not modules and any(f.startswith("CET-SAC-EL-") for f in pdfs):
+        with open(os.path.join(D, "subject.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+        pdf = os.path.join(sd, f"CET-SAC-EL-{cfg.get('semester')}.pdf")
+        _, raw = fetch.sac_course_sections(pdf).get(cfg["code"], (None, ""))
+        modules = fetch.syllabus_modules(raw)
     out = []
-    for m, groups in fetch.syllabus_modules(fetch.pdf_raw_text(os.path.join(sd, pdfs[0]))).items():
+    for m, groups in modules.items():
         for g in groups:
             if g == safety.WITHHELD:
                 continue
@@ -1176,6 +1183,65 @@ def status(D, quiet=False, report=True):
     return L
 
 
+def practice_init(D, redo=False):
+    """Create an unverified practice-sources/questions.json skeleton from PDFs in practice-sources/."""
+    ps = os.path.join(D, "practice-sources")
+    pdfs = [f for f in sorted(os.listdir(ps)) if f.lower().endswith(".pdf")] if os.path.isdir(ps) else []
+    if not pdfs:
+        return "no practice-sources PDFs"
+    out_path = os.path.join(ps, "questions.json")
+    if os.path.exists(out_path) and not redo:
+        return "kept existing practice-sources/questions.json"
+    with open(os.path.join(D, "subject.json"), encoding="utf-8") as f:
+        code = json.load(f)["code"]
+    md = os.path.join(D, "model")
+    model_pdfs = [os.path.join(md, f) for f in sorted(os.listdir(md)) if f.lower().endswith(".pdf")] if os.path.isdir(md) else []
+    model_pdf = model_pdfs[0] if model_pdfs else None
+    mj = os.path.join(D, "materials.json")
+    by_file = {}
+    if os.path.exists(mj):
+        with open(mj, encoding="utf-8") as f:
+            for r in json.load(f).get("records", []):
+                by_file[r.get("file", "")] = r
+    import extract_questions  # noqa: E402
+    sources, seen_ids, skipped = [], set(), 0
+    for fn in pdfs:
+        pdf_path = os.path.join(ps, fn)
+        rec = by_file.get(os.path.join("practice-sources", fn), {})
+        if rec.get("duplicate_of_model") or fetch.same_model_paper(pdf_path, model_pdf, code):
+            skipped += 1
+            continue
+        stem = fn[:-4]
+        sid = re.sub(r"[^A-Za-z0-9_-]+", "-", stem.lower()).strip("-") or "source"
+        if sid in seen_ids:
+            sid = f"{sid}-{len(seen_ids) + 1}"
+        seen_ids.add(sid)
+        txt_path = pdf_path[:-4] + ".txt"
+        qs = []
+        if os.path.exists(txt_path):
+            with open(txt_path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            if len(text) >= 1000:
+                lines = extract_questions.clean_lines(text)
+                a, b = extract_questions.split_parts(lines)
+                if a is not None:
+                    bare = sum(bool(extract_questions.MARK.match(l)) for l in a + b) < 5
+                    qs = [{"q": q["q"], "marks": q["marks"], "text": q["text"], "topics": [], "method": ""}
+                          for q in extract_questions.number(extract_questions.collect(a, "A", bare),
+                                                            extract_questions.collect(b, "B", bare))]
+        sources.append({
+            "id": sid,
+            "label": safety.scrub(rec.get("name") or stem.replace("_", " ")),
+            "course": code,
+            "kind": "internal",
+            "verified": False,
+            "questions": qs,
+        })
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump({"sources": sources}, f, indent=2, ensure_ascii=False)
+    return f"wrote {len(sources)} unverified source(s) to practice-sources/questions.json (skipped {skipped} duplicate model)"
+
+
 def run(script, *args):
     r = subprocess.run([sys.executable, os.path.join(HERE, script), *args], capture_output=True, text=True)
     if r.returncode:
@@ -1186,7 +1252,7 @@ def run(script, *args):
 def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["prepare", "status", "topics", "pages", "autotag", "split", "predict"])
+    ap.add_argument("command", choices=["prepare", "status", "topics", "pages", "autotag", "split", "practice-init", "predict"])
     ap.add_argument("subject", help="course code, name, or subject folder")
     ap.add_argument("--papers", type=int, default=10)
     ap.add_argument("--old", action="append", default=[], help="force a predecessor course code (repeatable)")
@@ -1213,6 +1279,8 @@ def main():
         rep = os.path.join(D, "pyq", "EXTRACTION.md")
         if r.returncode == 0 and os.path.exists(rep):
             print(open(rep, encoding="utf-8").read().split("\n", 4)[-1][:2500])
+        if os.path.isdir(os.path.join(D, "practice-sources")):
+            print("   practice-sources:", practice_init(D))
         kept = os.path.exists(os.path.join(D, "topics.json"))
         print("== 3/5 topics:", draft_topics(D))
         n, low = autotag(D)

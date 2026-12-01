@@ -12,7 +12,7 @@ import safety
 ROOT = U.ROOT
 AGENT_DOCS = ["SKILL.md", "references/lessons.md", "references/student.example.md"]   # loaded by the agent
 ALL_DOCS = AGENT_DOCS + ["README.md", "CONTRIBUTING.md", "CHANGELOG.md"]
-DOC_HOSTS = {"img.shields.io", "www.python.org", "www.npmjs.com", "github.com", "ktunotes.live",
+DOC_HOSTS = {"img.shields.io", "www.python.org", "www.npmjs.com", "github.com", "ktunotes.live", "sac.ksucet.in",
              "model.ktunotes.live", "topics.ktunotes.live", "pyq.ktunotes.live", "view.ktunotes.live"}
 GITHUB_REPO = "github.com/justhashim/ktu-exam-predictor"
 STDLIB = {"argparse", "ast", "atexit", "collections", "concurrent.futures", "contextlib", "datetime", "functools", "glob", "hashlib", "html", "io", "itertools",
