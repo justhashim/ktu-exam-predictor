@@ -41,10 +41,10 @@ Tell it your KTU subject. It tells you which topics to study first.
 
 You type something like *"predict DAA, exam on 27 Nov"* into an AI coding agent (Claude Code, opencode and others). The skill then:
 
-1. **Collects everything about the subject:** the official syllabus, the module notes, about 10 past question papers (including the older version of the course), and the official model question paper.
+1. **Collects everything about the subject:** the official syllabus, the module notes, about 10 past question papers (including the older version of the course), the official model question paper, and college internals or branch syllabus sections where available.
 2. **Reads every question** from those papers, with its marks.
 3. **Works out which topics come up most,** and which take the most space in the notes and syllabus.
-4. **Gives you a study plan:** topics in order, module by module, with every past version of each question.
+4. **Gives you a study plan:** topics in order, module by module, with every past version of each question, plus a Part A review, worked drills, and source-backed practice sets.
 5. **Teaches it,** one topic at a time. Say "next" to move on.
 
 It takes about a minute, and it's free: plain Python, nothing to install from pip, no accounts.
@@ -69,8 +69,10 @@ Then we take the real exam paper and count how many marks you could have answere
 
 Averaged over 30%, 40%, 50% and 60% of the syllabus, the forecast beat random by 15 to 41 points on every one of the eight versions. **The worst case is +15.5 points** (PCEOT501 from syllabus topics). These are lenient scores: a question counts if a topic you studied holds it. Strict scores weren't re-measured for 1.4.0.
 
+**Practice sets (version 1.7.0).** Topic rankings tell you which chapters matter, not whether a single mock covers every calculation or derivation step. Across seven Nov 2026 exams (`score.py --practice --review`, strict matching out of 60 on retrospective replays), sets covered **54/60** on GYMAT301, **49/60** on GAMAT301, **35/60** on DAA, **36/60** with worked drills on ML (PCCST503), **26/60** with review drills on CN (PCCST501, 40/60 lenient), **39/60** on Power Systems (PCEOT503) when verified internals and answer checks were supplied, and **3–6/60** on PCEOT501 where the saved inputs missed the exam's assembly programs.
+
 > [!WARNING]
-> **That's only four courses, and the ranking method was chosen on them, so treat the numbers as rough.** The tool tells you which **topics** matter, not the exact questions. Cover every module, because each one carries the same marks. No forecast replaces studying.
+> **The topic-ranking method was chosen on four courses, and the v1.7.0 practice checks across seven Nov 2026 courses are retrospective replays, so treat all numbers as rough.** The tool tells you which **topics** matter and builds source-backed practice, not the exact exam questions. Cover every module, because each one carries the same marks. No forecast replaces studying.
 
 ## Install
 
@@ -110,12 +112,12 @@ You get a file called `FORECAST.md` with:
 - **a materials report:** how many papers and notes were found, downloaded and read, how many went into the forecast, and why each one left out was skipped (each download is tried up to 3 times). The agent tells you this before the forecast.
 - **the study order,** module by module
 - **the questions most likely to come back,** with every past wording
-- **a sample paper** put together from likely questions (a guess, clearly labelled)
+- **practice sets and worked drills:** a compulsory Part A review, worked drills by module, source-backed practice sets with gaps noted where verified material is short, and any uncovered syllabus topics
 - **warnings,** for example when there are too few papers to trust the ranking
 
 **No notes or papers online for your subject?** That's common for new branches. The agent asks you to drop your own into a folder. Phone photos of question papers are fine. If you don't have any, it carries on with what it can find.
 
-Your files go in `~/Documents/Study Materials/<SUBJECT>/` if that folder exists, otherwise in `~/KTU Exams/`.
+Your files go in `~/Documents/Study Materials/<SUBJECT>/` (or a semester folder under it if one already exists), otherwise in `~/KTU Exams/`.
 
 ## Use it in web ChatGPT or Gemini
 
@@ -161,7 +163,7 @@ syllabus, notes and past papers — never invent a question.
    marks), then give me:
    - a study order, module by module
    - the questions most likely to come back, with every past wording
-   - a sample paper from likely questions, clearly labelled a guess
+   - a Part A review, worked drills, and practice sets that keep each question's real marks and note any gaps
 4. Put warnings at the top for anything you could not read (scans, garbled
    maths) and for how many papers were usable.
 ```
@@ -204,7 +206,9 @@ flowchart LR
     T --> G
     G --> S[split coarse topics<br/>by question clusters]
     S --> P[predict: past-paper marks,<br/>module-balanced order]
+    S --> R[practice: Part A review,<br/>worked drills, mock sets]
     P --> O[FORECAST.md + results.json]
+    R --> O
 ```
 
 `ktu.py prepare` runs every stage. Each stage is also its own subcommand, and every intermediate file is plain JSON that you can edit by hand.
@@ -213,11 +217,12 @@ flowchart LR
 
 | Source | Where from | Used for |
 |---|---|---|
-| **Syllabus** | syllabus.ktunotes.live (course PDF) | Exam pattern (`8x3 + 4x9`, or `8x2 + 4x6` for project-based courses). Topic gaps: syllabus items with TF-IDF cosine below 0.10 to every topic become topics. Matched items are added to their topic's tagging text. Predecessor fit check. Whole topic list when a course has no notes. |
-| **Notes** | ktunotes Drive folders | Topic sizes (pages), which drive the prior and the study effort. Notes sections the ktunotes list misses become topics. |
-| **Past papers** | pyq.ktunotes.live index (Drive), MBCET index | Question history. Current-course papers weigh 3x for likely questions. |
-| **Model paper** | model.ktunotes.live | Added as a current-course paper. Topics it asks get the model-paper prior boost. |
-| **Topic list** | topics.ktunotes.live | Curated topics per module, with recurrence as a weight hint. |
+| **Syllabus** | Public syllabus PDFs (course and branch semester PDFs) | Exam pattern (`8x3 + 4x9`, or `8x2 + 4x6` for project-based courses). Topic gaps: syllabus items with TF-IDF cosine below 0.10 to every topic become topics. Matched items are added to their topic's tagging text. Predecessor fit check. Whole topic list when a course has no notes. |
+| **Notes** | Public course note folders | Topic sizes (pages), which drive the prior and the study effort. Notes sections the topic list misses become topics. |
+| **Past papers** | Public KTU question-paper archives | Question history. Current-course papers weigh 3x for likely questions. |
+| **Model paper** | Official KTU model question papers | Added as a current-course paper. Topics it asks get the model-paper prior boost. Duplicate copies in `practice-sources/` are flagged and counted once. |
+| **Practice sources** | College internals/models, `practice-sources/questions.json` | Assembling Part A review, worked drills, and practice sets with verified marks. Never enters topic rankings or PYQ repeat statistics. |
+| **Topic list** | Public curated topic lists | Curated topics per module, with recurrence as a weight hint. |
 | **Student's own files** | `<subject>/notes/`, `<subject>/papers/` | Picked up on every `prepare`. Photos become papers to transcribe. |
 
 **Predecessor fit.** Older-scheme codes are found by name similarity, and a similar name can hide a different subject. Each predecessor is checked two ways:
@@ -253,6 +258,45 @@ The backtest and holdout tables in `FORECAST.md` score whichever method produced
   - **strict:** only a topic named for the content. Otherwise the question gets a `NEW_*` tag that no forecast can cover. `score.py --tags strict` uses this set.
 - **Freezing:** the forecast uses pre-exam material only. `score.py` scores a real paper against a frozen snapshot of the forecast.
 
+**Practice sets (v1.7.0).** Read the compulsory Part A review and worked drills in `FORECAST.md` before relying on a mock set. The sets preserve checked source marks, avoid inflating short prompts to full questions, and list uncovered syllabus topics per module. Their coverage is separate from the topic backtest. To measure it, add a `practice_matches` list to every actual sub-question with the source IDs printed in the set, or `[]` for a miss. Credit the same work at comparable depth, even with different numbers. Run `score.py <snapshot> <paper.json> --practice`. Add `--review` to also measure the review drills and answer checks. The machine-readable output is `results.json` → `practice`.
+
+On retrospective replays against seven November 2026 exams (strict method-and-depth matching, out of 60):
+- **GYMAT301 / GAMAT301:** 54/60 and 49/60 from repaired inputs.
+- **PCCST502 (DAA):** 35/60 from repaired inputs.
+- **PCCST503 (ML):** 25/60 from the single complete mock, 36/60 with worked drills (Part A was 3/24).
+- **PCCST501 (CN):** 18/60 from Set 1, 26/60 with review drills and clean `checked` predecessor prompts (40/60 lenient). Part A stayed 3/24 strict where short questions had no matching source prompts, which now show under uncovered topics.
+- **PCEOT503 (Power Systems):** 23/60 on the first-sitting mock (28/60 with drills), rising to 39/60 when verified internals, sibling exercises, and answer checks were added.
+- **PCEOT501 (Microcontrollers):** 6/60 from predecessor inputs and 3/60 from the syllabus-tagged variant, where available exercises missed the assembly and ARM tasks.
+
+These are development replays on saved inputs rather than fresh blind predictions. Full details are in `references/lessons.md`.
+
+**Practice-only sources.** In the predictor folder, create `practice-sources/questions.json` (or run `ktu.py practice-init` to draft an unverified skeleton from PDFs in `practice-sources/`, skipping duplicate model papers):
+
+```json
+{
+  "sources": [
+    {
+      "id": "college-series-1",
+      "label": "College Series 1, Aug 2026",
+      "course": "PCEOT503",
+      "kind": "internal",
+      "verified": true,
+      "questions": [
+        {
+          "q": "A4",
+          "marks": 3,
+          "text": "Differentiate nominal-T and nominal-π transmission line models with diagrams.",
+          "topics": ["ABCD"],
+          "method": "draw and compare nominal-T and nominal-π equivalents"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Use `kind: "sibling"` and the source course code for a syllabus-aligned exercise from another course. Use the target course's topic keys. Preserve printed IDs and marks, supply any figure data needed, and set `verified` only after checking the source and matching each prompt to the syllabus. Leave out ambiguous or out-of-syllabus items. The generator can use independent prompts in a new slot of the same mark value. Subparts that rely on another answer must be marked `standalone: false`. Add an optional `answer_check` with a reviewed solution or method checklist. Selected checks appear after the mocks and can be credited separately as review evidence. You can also mark clean single questions inside a `"review:"` paper in `papers.json` with `"checked": true` (and optional `method` or `answer_check`) so they enter drills without finishing every OCR gap in that paper. `predict` lists the sources and shows a primary and backup Part B option per module where possible. These sources never enter rankings or university statistics.
+
 **Choosing the default (v1.4.0).** `scripts/evaluate.py` replays frozen forecasts with each method on the real papers, never touching the study folders:
 - **Score:** the share of marks a student can answer at 30/40/50/60% of the syllabus, minus the mean of 500 seeded random orders. The gain is the mean difference in points.
 - **Unit:** the course (CN, PCEOT501, GAMAT301, GYMAT301). A course's gain is the mean over its forecast versions.
@@ -285,7 +329,7 @@ So the case for `marks` is narrow. Its worst case equals v1.3's (+18.8 against +
 The DAA paper (Nov 2026) was seen while debugging and kept out of the choice. On its two forecast versions `marks` gained +29.6 and +10.1 points over random, and v1.3 gained +26.7 and -21.1. The full tables are in `docs/superpowers/specs/2026-11-29-robust-ranking-results.md`.
 
 **Caveats:**
-- **n = 4 courses,** and the method was chosen on them.
+- **Topic-ranking bake-off (v1.4.0):** n = 4 courses, and the method was chosen on them (DAA was checked separately, and v1.7.0 practice replays now span 7 Nov 2026 courses).
 - **Notes prior:** the frozen forecasts hold their notes prior as weight hints rather than page counts, so the page prior, log1p(pages/median) capped at 2.5, was not exercised by real page counts.
 - **Topic size:** in every blind snapshot the effort ("share of the syllabus") is effectively the topic count, because there are no page ranges, and `marks` ignores topic size. The bake-off therefore cannot show whether `marks` over-picks big topics once page sizes vary.
 - **Strict scores** were measured for v1.3 (CN 65% / 83%, GYMAT301 67% / 88%) but not re-measured for 1.4.0.
@@ -303,13 +347,15 @@ python3 $S/ktu.py status  "DAA"                         # materials used, weak s
 python3 $S/ktu.py predict "DAA" --type supplementary    # re-run after edits
 python3 $S/ktu.py topics|autotag|split "DAA"            # single stages (--redo / --all)
 python3 $S/ktu.py pages "DAA"                         # rank notes per module, add page refs to topics without them
+python3 $S/ktu.py practice-init "DAA"                 # draft unverified practice-sources/questions.json skeleton
 
 python3 $S/ktu.py prepare PCEOT501 --name "Microcontrollers and Embedded Systems"   # code not in the catalogue
 python3 $S/ktu.py prepare PCEOT501 --notes-from PBECT404                             # borrow a similar course's notes
 python3 $S/ktu.py prepare PBCST504 --skip-old CST307                                 # drop a misfit predecessor
 
-python3 $S/extract_questions.py <subject dir> --check   # validate papers.json against the KTU pattern
-python3 $S/score.py <frozen snapshot dir> <paper.json>  # score a real paper (--tags strict)
+python3 $S/extract_questions.py <subject dir> --check                # validate papers.json against the KTU pattern
+python3 $S/score.py <frozen snapshot dir> <paper.json>               # score topic coverage (--tags strict)
+python3 $S/score.py <frozen snapshot dir> <paper.json> --practice --review  # score practice sets and drills
 ```
 
 `fetch.py` has its own subcommands: `resolve`, `setup`, `search`, `list-notes`, `notes`, `pyqs`, `outline`.
@@ -331,12 +377,13 @@ The code needs Python 3.8+ and the standard library only. Optional: `pdftotext`/
     ├── topics.json      key -> {name, module, source, notes pages, weight_hint, model, syllabus_items, family, covers}
     ├── notes/NOTES_RANKING.json   notes files per module, best first, with scores (ktu.py pages / prepare)
     ├── papers.json      papers[] -> {id, label, type, course, scheme, model, questions[]}
-    │                    question: {q: "A1" | "B11a", marks, topics: [keys], text}
+    │                    question: {q: "A1" | "B11a", marks, topics: [keys], text, checked, method, answer_check}
     ├── materials.json   every file prepare tried: downloaded or not, tries, text or scan, why it failed
     ├── results.json     everything in FORECAST.md, machine-readable
     ├── FORECAST.md      the forecast, starting with a "Materials used" line and the materials report
     ├── syllabus/        PDF, text, MODULES.md
     ├── model/           model question paper (img/ for scans)
+    ├── practice-sources/ college internals and models (img/, verified questions.json)
     ├── notes/           notes PDFs, text, OUTLINE.txt
     └── pyq/             past papers, text, EXTRACTION.md
 ```
@@ -346,15 +393,15 @@ Question ids follow the paper. 2024 scheme: `A1`–`A8`, then `B9`–`B16` (two 
 ## Security design
 
 Downloaded text is untrusted, and an LLM agent reads what the skill writes from it. All of it goes through `scripts/safety.py`:
-- **`check_url`:** https only. The hosts must be on an allowlist (ktunotes.live, Google Drive and googleusercontent, the MBCET library). User-info URLs and look-alike hosts are rejected. Every redirect is checked too, and downloads are capped at 60 MB. `fetch.get` is the only network call site.
+- **`check_url`:** https only. The hosts must be on a strict allowlist defined in `scripts/safety.py`. User-info URLs and look-alike hosts are rejected. Every redirect is checked too, and downloads are capped at 60 MB. `fetch.get` is the only network call site.
 - **`clean_text`:** removes zero-width, bidi-override, Unicode tag and control characters. It uses NFC normalisation, so `n²` survives. NFKC is used only for detection.
-- **`looks_like_injection` and `scrub`:** pattern detection for text that addresses an AI agent: overrides of earlier directions, role-play, chat tokens, pipe-to-shell, secret paths. Matching text is withheld before it reaches `papers.json`, `topics.json` or `OUTLINE.txt`. On 1,183 real questions and 31,336 lines of notes it flagged nothing.
+- **`looks_like_injection` and `scrub`:** pattern detection for text that addresses an AI agent: overrides of earlier directions, role-play, chat tokens, pipe-to-shell, secret paths. Matching text is withheld before it reaches `papers.json`, `topics.json`, `practice-sources/` or `OUTLINE.txt`. On 1,183 real questions and 31,336 lines of notes it flagged nothing.
 - **`md_safe`:** every outside string written to `FORECAST.md` has its images and links flattened, HTML escaped, schemes broken and pipes neutralised.
 - **`safe_join`:** outside file names can't escape their folder. Symlinks among the student's files are skipped.
 
 ## Tests, CI and contributing
 
-- **198 offline tests in `tests/`.** They cover the safety unit tests, downloads, retries and the materials report, the ranking methods and the evaluation harness, end-to-end injection through every input route, core regressions, and a policy suite for pull requests. The policy suite enforces standard library only, one network call site, `subprocess` only for known tools, no `eval` or `shell=`, URL literals on the allowlist, and no hidden characters, HTML comments, shell commands or unknown links in the docs the agent reads.
+- **254 offline tests in `tests/`.** They cover the safety unit tests, downloads, retries and the materials report, the ranking methods and the evaluation harness, branch source lookup, practice set assembly and scoring, end-to-end injection through every input route, core regressions, and a policy suite for pull requests. The policy suite enforces standard library only, one network call site, `subprocess` only for known tools, no `eval` or `shell=`, URL literals on the allowlist, and no hidden characters, HTML comments, shell commands or unknown links in the docs the agent reads.
 - **CI** runs on Python 3.8, 3.12 and 3.14 with a read-only token.
 - **`main` is protected by a ruleset:** required checks, linear history, no force pushes, no bypass.
 - **Releases** follow semantic versioning (major when something old breaks, minor for new features, patch for fixes only). Each one is listed in [CHANGELOG.md](CHANGELOG.md), and `metadata.version` in `SKILL.md` matches the newest entry.
