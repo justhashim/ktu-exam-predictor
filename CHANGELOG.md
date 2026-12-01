@@ -7,6 +7,28 @@ All notable changes to the KTU exam predictor skill. The format follows Keep a C
 
 When you release, bump `metadata.version` in `SKILL.md` to match the newest heading here; a test checks the two agree.
 
+## [1.7.0] - 2026-12-02
+
+### Added
+- **Scheme-aware practice sets.** `FORECAST.md` separates the compulsory Part A review, worked drills and mock sets from the ranked topics. For 2024-scheme exams, practice selection considers applied tasks and question depth, using the current course and model paper as evidence for format and older papers for worked variants.
+- **Verified supplemental sources and answer checks.** Use verified college internals and syllabus-aligned sibling questions from `practice-sources/questions.json` separately from topic rankings and university repeat statistics, track specific `method` names, list a primary and backup Part B option per module, and attach optional `answer_check` notes (in `practice-sources/questions.json` or `papers.json`) scored under `--review`.
+- **Branch-specific source lookup.** Fetch EL and CSE series papers, college models, notes and EL semester syllabus sections by course and semester, keeping college internals separate from university PYQs.
+- **Per-question opt-in from `review:` papers.** Questions explicitly marked `"checked": true` inside `papers.json` entries with `extract_status: "review: ..."` now enter `worked_review`, `part_a_review` and `answer_checks` without marking partial groups as intact whole options.
+- **Short-Part B review fallback and uncovered-topic gaps.** `part_a_review` tops up uncovered topics with short (`<= short + 1` marks) standalone Part B subparts when Part A prompts are scarce, and `FORECAST.md` / `results.json` (`uncovered_topics`) list module topics with zero practice prompts.
+- **`ktu.py practice-init` and duplicate model detection.** `fetch.same_model_paper` flags downloaded college model PDFs matching `model/` (`duplicate_of_model`), and `practice-init` (also run during `prepare`) generates an unverified `practice-sources/questions.json` skeleton from non-duplicate PDFs.
+- **Complete Part B choices with source marks.** Preserve intact options where possible, combine suitable independent subparts, and show gaps when there is insufficient verified material. A short fragment no longer becomes a whole option by relabelling it. A second set is optional and needs distinct tasks rather than a different topic in every slot.
+- **Practice coverage scoring.** `score.py --practice` scores hand-reviewed, method-and-depth matches by Part A, Part B module and set. `--review` adds the separate drills and their combined coverage. Topic coverage remains a separate metric.
+
+### Changed
+- **Keep Part A prompts out of Part B when Part B fragments exist.** 9-mark option assembly now prefers Part B subparts over Part A 3-mark prompts.
+
+### Fixed
+- **False `data:` URI sanitization in `safety.md_safe`.** Only rewrite `data:` when it starts a `data:` URI (`data:<mediatype|;|,>`), keeping prose like `"transmitting data: C = ..."` intact.
+- **Close inline file handles** in `fetch.py` `setup` and notes outline writes.
+
+### Compatibility
+- The existing topic ranking and `results.json` `paper` field are unchanged. New consumers should use `results.json` `practice`.
+
 ## [1.6.0] - 2026-11-29
 
 Every topic now says where to read it, from the best notes ktunotes has for its module. Built from PBCST504, whose fuller SET 3 notes were being skipped and whose hand-built topics had no page numbers.
@@ -135,6 +157,7 @@ First tagged release.
 - `status`, `predict` and `autotag` subcommands for iterating, and `score.py` for blind scoring after the real exam.
 - Measured on four real Nov 2026 papers: studying the top 40% / 60% of topics covered 67–90% / 90–95% of marks (lenient), against 48–54% / 67–73% for random topic choice.
 
+[1.7.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/justhashim/ktu-exam-predictor/compare/v1.4.0...v1.5.0
